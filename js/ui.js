@@ -64,6 +64,9 @@ export function leerForm(form) {
 
 export const opciones = (obj, sel, vacio) => (vacio != null ? `<option value="">${esc(vacio)}</option>` : '') + Object.entries(obj).map(([k, v]) => `<option value="${esc(k)}"${String(k) === String(sel ?? '') ? ' selected' : ''}>${esc(v)}</option>`).join('');
 
+export const respuestaIA = (d) => (d.respuestaIA ? `<details class="resp-ia"><summary>Ver respuesta de la IA (léela, ciérrala y explícala con tus palabras)</summary><div class="resp">${esc(d.respuestaIA)}</div></details>` : '');
+export const chipIA = (d) => (d.respuestaIA ? ' <span class="chip azul">IA respondió</span>' : '');
+
 export const ayuda = (ancla, txt = '¿Cómo funciona?') => `<a class="ayuda" href="#/guia/${ancla}" title="Ver en la guía">ⓘ ${esc(txt)}</a>`;
 
 // Sonido + vibración + notificación al terminar una fase.

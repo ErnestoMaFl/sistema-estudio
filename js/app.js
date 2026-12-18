@@ -100,7 +100,7 @@ document.addEventListener('change', (ev) => {
   if (el.dataset.guardar) {
     const [col, id, campo] = el.dataset.guardar.split(':');
     const v = el.type === 'checkbox' ? el.checked : el.value;
-    if (db.get(col, id)?.[campo] !== v) db.patch(col, id, { [campo]: v });
+    if (db.get(col, id)?.[campo] !== v) db.patch(col, id, { [campo]: v }, { render: false });
     return;
   }
   if (el.dataset.nav) {

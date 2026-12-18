@@ -195,6 +195,7 @@ ol.items li { padding: .35rem 0; border-bottom: 1px solid var(--borde); }
 ol.items li > div:first-child { display: inline; }
 ol.items .tri { display: flex; gap: .3rem; margin-top: .25rem; }
 ol.items li.r-si { background: var(--verde-s); } ol.items li.r-parcial { background: var(--naranja-s); } ol.items li.r-no { background: var(--rojo-s); }
+.resp-ia summary { cursor: pointer; color: var(--prim); font-size: .9rem; padding: .2rem 0; }
 .resp { background: var(--gris-s); padding: .4rem .6rem; border-radius: 6px; margin: .3rem 0; white-space: pre-wrap; }
 .flash { text-align: center; padding: 1rem; border: 1px dashed var(--borde); border-radius: var(--radio); }
 .flash .frente { font-size: 1.2rem; font-weight: 600; margin: .6rem 0; }

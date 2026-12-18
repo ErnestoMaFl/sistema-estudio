@@ -181,7 +181,7 @@ export function extraerJSON(texto) {
 export function resumenImport(o) {
   const p = [];
   if (o.tarjetas?.length) p.push(`${o.tarjetas.length} tarjeta(s)`);
-  if (o.respuestasDudas?.length) p.push(`${o.respuestasDudas.length} respuesta(s) a dudas`);
+  if (o.respuestasDudas?.length) p.push(`${o.respuestasDudas.length} respuesta(s) a dudas (siguen abiertas hasta que las reescribas)`);
   if (o.errores?.length) p.push(`${o.errores.length} error(es)`);
   if (o.secciones?.length) p.push(`estructura de ${o.secciones.length} tema(s)`);
   if (o.plan) p.push(`plan de la semana ${o.plan.semana || semanaId()}`);
@@ -193,7 +193,8 @@ export function aplicarImport(o) {
   const hoyS = new Date().toISOString().slice(0, 10);
   const temaOk = (id) => (tema(id) ? id : null);
   for (const k of o.tarjetas || []) db.put('tarjetas', { temaId: temaOk(k.temaId), frente: k.frente, reverso: k.reverso, pista: k.pista || '', clase: k.clase || 'dato', caja: 1, proxima: hoyS, origen: 'ia' });
-  for (const r of o.respuestasDudas || []) { const d = db.get('dudas', r.id); if (d) db.put('dudas', { ...d, respuesta: (d.respuesta ? d.respuesta + '\n\n' : '') + r.respuesta, estado: 'resuelta', resueltaEn: hoyS }); }
+  // La respuesta de la IA se guarda aparte y la duda sigue abierta: el método pide reescribirla con tus palabras.
+  for (const r of o.respuestasDudas || []) { const d = db.get('dudas', r.id); if (d) db.put('dudas', { ...d, respuestaIA: (d.respuestaIA ? d.respuestaIA + '\n\n' : '') + r.respuesta }); }
   for (const x of o.errores || []) db.put('errores', { temaId: temaOk(x.temaId), texto: x.texto, tipo: x.tipo || 'comprension', veces: 1, estado: 'activo', fecha: hoyS, origen: 'ia' });
   for (const s of o.secciones || []) { const tt = tema(s.temaId); if (tt && Array.isArray(s.lista)) db.put('temas', { ...tt, secciones: s.lista.join('\n') }); }
   if (o.plan) {

@@ -97,17 +97,17 @@ export const db = {
   all(col) { return state[col].filter((r) => !r._del); },
   get(col, id) { return state[col].find((r) => r.id === id && !r._del) || null; },
   where(col, fn) { return this.all(col).filter(fn); },
-  put(col, rec) {
+  put(col, rec, { render = true } = {}) {
     rec = { ...rec };
     rec.id ||= uid();
     rec.c ||= Date.now();
     rec.u = Date.now();
     const i = state[col].findIndex((r) => r.id === rec.id);
     if (i >= 0) state[col][i] = rec; else state[col].push(rec);
-    cambio();
+    cambio(render);
     return rec;
   },
-  patch(col, id, cambios) { const r = state[col].find((x) => x.id === id); if (!r) return null; return this.put(col, { ...r, ...cambios }); },
+  patch(col, id, cambios, opts) { const r = state[col].find((x) => x.id === id); if (!r) return null; return this.put(col, { ...r, ...cambios }, opts); },
   del(col, id) {
     const i = state[col].findIndex((r) => r.id === id);
     if (i >= 0) state[col][i] = { id, _del: true, u: Date.now() };
@@ -123,12 +123,14 @@ export const db = {
 let silencio = 0;
 export function lote(fn) { silencio++; try { fn(); } finally { silencio--; } cambio(); }
 
-function cambio() {
+// render=false guarda y sincroniza sin redibujar (edición en línea: el DOM ya muestra el valor
+// y redibujar a mitad de un clic haría que el botón pulsado desapareciera).
+function cambio(render = true) {
   if (silencio) return;
   ls.set(K_STATE, state);
   sucio = true;
   programarSync();
-  emitir();
+  if (render) emitir();
 }
 
 // Fusión: por registro, gana el más reciente (campo u). Los borrados son lápidas {_del}.

@@ -1,7 +1,7 @@
 // Vistas: Hoy, Temario, Tema, Tracker, Plan, Dudas, Errores, Datos, Analítica, IA, Guía y Ajustes.
 import { db, esc, hoy, fLarga, fCorta, sumaDias, semanaId, lunes, diasEntre, round, sum, avg, nombreDia, syncInfo, gistCfg, setGistCfg, crearGist, sincronizar, probarToken, syncActivo, vaciarInbox, descargar, ARCH, CONFIG_DEF, lote, parseF, fechaISO } from './core.js';
 import { TIPOS_EXAMEN, MODOS_REPASO, CAT_DUDA, TIPO_FALLO, CAUSAS, FASES_DES, color, etiquetaColor, asignatura, tema, nombreTema, nombreTemaLargo, tipoExamenTema, temasOrdenados, estadoTema, candidatosRepaso, numerosPlan, capacidadSemana, semana, tarjetasPendientes, erroresActivos, erroresPorRevisarSemana, revisarError, esDiaErrores, pilares, resumenMarkdown, fechaRel } from './dominio.js';
-import { registrar, registrarForm, toast, modal, cerrarModal, preguntar, copiarConAviso, opciones, ayuda, md, leerForm } from './ui.js';
+import { registrar, registrarForm, toast, modal, cerrarModal, preguntar, copiarConAviso, opciones, ayuda, md, leerForm, respuestaIA, chipIA } from './ui.js';
 import { PROMPTS, GRUPOS, promptPorId, extraerJSON, resumenImport, aplicarImport } from './prompts.js';
 import { sesionActiva, iniciar, revisor, revisorEstado } from './sesion.js';
 
@@ -337,10 +337,11 @@ const lunesDeSemana = (sid) => { const [y, w] = sid.split('-W').map(Number); con
 function listaDudas(ds, compacta = false) {
   if (!ds.length) return vacio('Sin dudas.');
   return ds.sort((a, b) => (a.estado === 'resuelta') - (b.estado === 'resuelta') || (b.fecha || '').localeCompare(a.fecha || '')).map((d) => `<div class="duda ${d.estado === 'resuelta' ? 'resuelta' : ''}">
-    <div class="fila-esp"><span><span class="chip">${esc(CAT_DUDA[d.categoria] || d.categoria)}</span>${d.limitante ? ' <span class="chip rojo">bloquea</span>' : ''} ${compacta ? '' : `<small><a href="#/tema/${d.temaId}">${esc(nombreTemaLargo(tema(d.temaId)))}</a></small>`} <small>${fCorta(d.fecha)}</small></span>
+    <div class="fila-esp"><span><span class="chip">${esc(CAT_DUDA[d.categoria] || d.categoria)}</span>${d.limitante ? ' <span class="chip rojo">bloquea</span>' : ''}${chipIA(d)} ${compacta ? '' : `<small><a href="#/tema/${d.temaId}">${esc(nombreTemaLargo(tema(d.temaId)))}</a></small>`} <small>${fCorta(d.fecha)}</small></span>
     <span>${d.estado === 'resuelta' ? `<button class="btn mini" data-act="reabrirDuda" data-id="${d.id}">Reabrir</button>` : ''}<button class="btn mini texto" data-act="borrar" data-col="dudas" data-id="${d.id}" aria-label="Borrar">✕</button></span></div>
     <p>${esc(d.texto)}</p>
-    <textarea rows="2" data-guardar="dudas:${d.id}:respuesta" placeholder="Respuesta con tus palabras">${esc(d.respuesta || '')}</textarea>
+    ${respuestaIA(d)}
+    <textarea rows="2" data-guardar="dudas:${d.id}:respuesta" placeholder="Tu respuesta, con tus palabras (obligatoria para marcarla resuelta)">${esc(d.respuesta || '')}</textarea>
     ${d.estado !== 'resuelta' ? `<button class="btn chico prim" data-act="resolverDuda" data-id="${d.id}">Marcar resuelta</button>` : ''}
   </div>`).join('');
 }
@@ -592,7 +593,11 @@ export function vistaAjustes() {
 registrar({
   iniciar(el) { if (sesionActiva()) { location.hash = '#/sesion'; return toast('Ya hay una sesión en curso.'); } iniciar(el.dataset.tipo, { temaId: el.dataset.tema }); },
   async borrar(el) { if (await preguntar('¿Borrar este elemento?', { si: 'Borrar', peligro: true })) db.del(el.dataset.col, el.dataset.id); },
-  resolverDuda(el) { const d = db.get('dudas', el.dataset.id); const ta = document.querySelector(`[data-guardar="dudas:${d.id}:respuesta"]`); db.put('dudas', { ...d, respuesta: ta?.value ?? d.respuesta, estado: 'resuelta', resueltaEn: hoy() }); },
+  resolverDuda(el) {
+    const d = db.get('dudas', el.dataset.id); const txt = (document.querySelector(`[data-guardar="dudas:${d.id}:respuesta"]`)?.value ?? d.respuesta ?? '').trim();
+    if (!txt) return toast('Escribe la respuesta con tus palabras antes de marcarla resuelta.', { tipo: 'error' });
+    db.put('dudas', { ...d, respuesta: txt, estado: 'resuelta', resueltaEn: hoy() });
+  },
   reabrirDuda(el) { db.patch('dudas', el.dataset.id, { estado: 'abierta' }); },
   revErrLista(el) { revisarError(db.get('errores', el.dataset.id), el.dataset.ok === '1'); },
   reactivarError(el) { db.patch('errores', el.dataset.id, { estado: 'activo', aciertosSeguidos: 0 }); },

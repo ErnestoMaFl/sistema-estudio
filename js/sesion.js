@@ -1,7 +1,7 @@
 // Sesión guiada: fases cronometradas según el tipo de bloque, capturas rápidas y cierre que alimenta el tracker.
 import { db, ls, esc, hoy, mmss, round, clamp, sum, $ } from './core.js';
 import { tema, asignatura, nombreTemaLargo, temasOrdenados, estadoTema, candidatosRepaso, semana, tipoExamenTema, tarjetasPendientes, calificarTarjeta, erroresPorRevisarSemana, revisarError, MODOS_REPASO, TIPO_FALLO, CAT_DUDA, DESCANSOS, FASES_DES, color } from './dominio.js';
-import { registrar, registrarForm, toast, avisar, mantenerPantalla, pedirPermisoNotif, opciones, ayuda, leerForm, copiarConAviso } from './ui.js';
+import { registrar, registrarForm, toast, avisar, mantenerPantalla, pedirPermisoNotif, opciones, ayuda, leerForm, copiarConAviso, respuestaIA, chipIA } from './ui.js';
 import { promptPorId } from './prompts.js';
 
 const K = 'se.sesion';
@@ -291,8 +291,9 @@ function panel(k, t) {
       <h3>Brújula de la confusión ${ayuda('brujula')}</h3>
       <p>Una por una. Con la IA: explicación en 3 niveles y <b>tiempo límite</b> (no bucles de pregunta-respuesta).</p>
       <div class="fila"><a class="btn" href="#/ia/dudas3/">Prompt: 3 niveles (todas)</a><button class="btn" data-act="timerIA">⏱ IA ${db.config.iaMin} min</button></div>
-      ${ds.map((d) => `<div class="duda"><div><span class="chip">${esc(CAT_DUDA[d.categoria] || d.categoria)}</span> ${d.limitante ? '<span class="chip rojo">bloquea</span>' : ''} <small>${esc(nombreTemaLargo(tema(d.temaId)))}</small></div><p>${esc(d.texto)}</p>
-        <textarea rows="2" placeholder="Respuesta con tus palabras" data-resp="${d.id}">${esc(d.respuesta || '')}</textarea>
+      ${ds.map((d) => `<div class="duda"><div><span class="chip">${esc(CAT_DUDA[d.categoria] || d.categoria)}</span> ${d.limitante ? '<span class="chip rojo">bloquea</span>' : ''}${chipIA(d)} <small>${esc(nombreTemaLargo(tema(d.temaId)))}</small></div><p>${esc(d.texto)}</p>
+        ${respuestaIA(d)}
+        <textarea rows="2" placeholder="Tu respuesta, con tus palabras" data-resp="${d.id}">${esc(d.respuesta || '')}</textarea>
         <button class="btn chico prim" data-act="resolverDuda" data-id="${d.id}">Resuelta</button></div>`).join('') || '<p class="vacio">No hay dudas abiertas. 🎉</p>'}
       </div>`;
     }
@@ -454,7 +455,8 @@ registrar({
   },
   empezarIntento() { S.intento = { t: ahora(), ref: $('#ref-prob')?.value || '', lim: +($('#lim-prob')?.value) || db.config.intentoMin }; guardar(); rr(); },
   resolverDuda(el) {
-    const d = db.get('dudas', el.dataset.id); const txt = document.querySelector(`[data-resp="${el.dataset.id}"]`)?.value || '';
+    const d = db.get('dudas', el.dataset.id); const txt = (document.querySelector(`[data-resp="${el.dataset.id}"]`)?.value || '').trim();
+    if (!txt) return toast('Escribe la respuesta con tus palabras antes de marcarla resuelta.', { tipo: 'error' });
     db.put('dudas', { ...d, respuesta: txt, estado: 'resuelta', resueltaEn: hoy() }); toast('Duda resuelta.', { tipo: 'ok' });
   },
   timerIA() { window.timerIA?.(db.config.iaMin); },
