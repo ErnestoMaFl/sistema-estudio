@@ -1,0 +1,9 @@
+{
+  "name": "Sistema de estudio",
+  "short_name": "Estudio",
+  "start_url": "./#/hoy",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1f4e8c",
+  "icons": [{ "src": "icono.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
