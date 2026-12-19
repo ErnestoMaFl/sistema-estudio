@@ -1,6 +1,6 @@
 // Vistas: Hoy, Temario, Tema, Tracker, Plan, Dudas, Errores, Datos, Analítica, IA, Guía y Ajustes.
 import { db, esc, hoy, fLarga, fCorta, sumaDias, semanaId, lunes, diasEntre, round, sum, avg, nombreDia, syncInfo, gistCfg, setGistCfg, crearGist, sincronizar, probarToken, syncActivo, vaciarInbox, descargar, ARCH, CONFIG_DEF, lote, parseF, fechaISO } from './core.js';
-import { TIPOS_EXAMEN, MODOS_REPASO, CAT_DUDA, TIPO_FALLO, CAUSAS, FASES_DES, color, etiquetaColor, asignatura, tema, nombreTema, nombreTemaLargo, tipoExamenTema, temasOrdenados, estadoTema, candidatosRepaso, numerosPlan, capacidadSemana, semana, tarjetasPendientes, erroresActivos, erroresPorRevisarSemana, revisarError, esDiaErrores, pilares, resumenMarkdown, fechaRel } from './dominio.js';
+import { TIPOS_EXAMEN, MODOS_REPASO, CAT_DUDA, TIPO_FALLO, CAUSAS, FASES_DES, color, etiquetaColor, asignatura, tema, nombreTema, nombreTemaLargo, tipoExamenTema, temasOrdenados, estadoTema, candidatosRepaso, numerosPlan, capacidadSemana, semana, tarjetasPendientes, erroresActivos, erroresPorRevisarSemana, revisarError, revisionErroresHecha, pilares, resumenMarkdown, fechaRel } from './dominio.js';
 import { registrar, registrarForm, toast, modal, cerrarModal, preguntar, copiarConAviso, opciones, ayuda, md, leerForm, respuestaIA, chipIA } from './ui.js';
 import { PROMPTS, GRUPOS, promptPorId, extraerJSON, resumenImport, aplicarImport } from './prompts.js';
 import { sesionActiva, iniciar, revisor, revisorEstado } from './sesion.js';
@@ -26,7 +26,10 @@ export function vistaHoy() {
   const minHoy = sum(sesHoy.map((s) => s.minutos));
   const bloquesHoy = sesHoy.filter((s) => ['nuevo', 'repaso', 'problemas', 'simulacro'].includes(s.tipo)).length;
   const cand = candidatosRepaso();
-  const toca = cand.filter((x) => x.teoria >= 1 || (sem?.repasos || []).includes(x.t.id));
+  // Según el video, los repasos los eliges tú cada semana (teoría + va peor + menos trabajado); la teoría sola no manda.
+  const repasadoSemana = (id) => db.all('sesiones').some((s) => s.temaId === id && s.tipo === 'repaso' && s.fecha >= lunes());
+  const conPlan = !!sem?.repasos?.length;
+  const toca = conPlan ? cand.filter((x) => sem.repasos.includes(x.t.id) && !repasadoSemana(x.t.id)) : cand.slice(0, 5);
   const nuevoSug = (sem?.nuevos || []).map(tema).find((t) => t && !t.primeraFecha) || temasOrdenados().find((t) => !t.primeraFecha);
   const lluvia = tarjetasPendientes().length;
   const dudas = db.where('dudas', (d) => d.estado !== 'resuelta').length;
@@ -46,10 +49,10 @@ export function vistaHoy() {
       <h2>Empezar</h2>
       <div class="acciones-grandes">
         ${nuevoSug ? `<button class="btn prim" data-act="iniciar" data-tipo="nuevo" data-tema="${nuevoSug.id}"><b>Estudio nuevo</b><small>${esc(nombreTemaLargo(nuevoSug))}</small></button>` : ''}
-        ${toca[0] ? `<button class="btn prim" data-act="iniciar" data-tipo="repaso" data-tema="${toca[0].t.id}"><b>Repasar</b><small>${esc(nombreTema(toca[0].t))} · ${esc(toca[0].razones.join(', ') || 'planificado')}</small></button>` : ''}
+        ${toca[0] ? `<button class="btn prim" data-act="iniciar" data-tipo="repaso" data-tema="${toca[0].t.id}"><b>Repasar</b><small>${esc(nombreTema(toca[0].t))} · ${conPlan ? 'de tu plan' : 'sugerido'}</small></button>` : ''}
         <button class="btn ${lluvia && !lluviaHecha ? 'prim' : ''}" data-act="iniciar" data-tipo="lluvia"><b>Lluvia fina</b><small>${lluvia} tarjetas pendientes${lluviaHecha ? ' · hecha hoy ✓' : ''}</small></button>
         <button class="btn" data-act="iniciar" data-tipo="dudas"><b>Resolver dudas</b><small>${dudas} abiertas</small></button>
-        ${errSem ? `<button class="btn ${esDiaErrores() ? 'prim' : ''}" data-act="iniciar" data-tipo="errores"><b>Documento de errores</b><small>${errSem} por revisar esta semana${esDiaErrores() ? ' · hoy toca' : ' · día: ' + nombreDia(+c.diaErrores)}</small></button>` : ''}
+        ${errSem ? `<button class="btn" data-act="iniciar" data-tipo="errores"><b>Documento de errores</b><small>${errSem} por revisar · ${revisionErroresHecha() ? 'revisión de esta semana hecha ✓' : 'una vez esta semana, el día que elijas'}</small></button>` : ''}
         ${stem ? `<a class="btn" href="#/sesion?tipo=problemas"><b>Problemas</b><small>fracaso productivo</small></a>` : ''}
         <a class="btn" href="#/sesion"><b>Otra sesión…</b><small>elige tipo y tema</small></a>
       </div>
@@ -66,8 +69,9 @@ export function vistaHoy() {
     </section>
 
     <section class="tarjeta">
-      <h2>Repasos que tocan ${ayuda('espaciada')}</h2>
-      ${toca.length ? `<ul class="lista">${toca.slice(0, 6).map((x) => `<li class="fila-esp"><span><a href="#/tema/${x.t.id}">${esc(nombreTema(x.t))}</a> ${chipPct(x.e.ultimoPct)} <small>${esc(x.razones.join(' · '))}${(sem?.repasos || []).includes(x.t.id) ? ' · en el plan' : ''}</small></span><button class="btn chico" data-act="iniciar" data-tipo="repaso" data-tema="${x.t.id}">Repasar</button></li>`).join('')}</ul>${toca.length > 6 ? `<p class="chico">+${toca.length - 6} más en el <a href="#/plan">plan</a>.</p>` : ''}` : vacio('Nada vencido. Avanza temas nuevos.')}
+      <h2>${conPlan ? 'Repasos pendientes de tu plan' : 'Sugerencias de repaso'} ${ayuda('espaciada')}</h2>
+      ${!conPlan ? `<p class="chico">Aún no eliges los repasos de esta semana. Estas son sugerencias combinando los tres ingredientes; <a href="#/plan">elige los tuyos en Plan</a>.</p>` : ''}
+      ${toca.length ? `<ul class="lista">${toca.map((x) => `<li class="fila-esp"><span><a href="#/tema/${x.t.id}">${esc(nombreTema(x.t))}</a> ${chipPct(x.e.ultimoPct)} <small>${esc(x.razones.join(' · '))}</small></span><button class="btn chico" data-act="iniciar" data-tipo="repaso" data-tema="${x.t.id}">Repasar</button></li>`).join('')}</ul>` : vacio(conPlan ? 'Hiciste todos los repasos de tu plan esta semana.' : 'Aún no hay temas estudiados.')}
     </section>
 
     <section class="tarjeta">
@@ -121,6 +125,7 @@ export function vistaTemario() {
         <label>Asignatura<input name="nombre" value="${esc(a.nombre)}" required></label>
         <label>Tipo de examen<select name="tipoExamen">${opciones(TIPOS_EXAMEN, a.tipoExamen)}</select></label>
         <label>Fecha de examen<input type="date" name="fechaExamen" value="${a.fechaExamen || ''}"></label>
+        <label>Terminar temario antes de (opcional)<input type="date" name="fechaTemario" value="${a.fechaTemario || ''}"></label>
       </form>
       <div class="tabla-scroll"><table class="tabla compacta"><thead><tr><th></th><th>Bloque</th><th>Tema</th><th>Págs</th><th>Estado</th></tr></thead><tbody>
       ${ts.map((t, i) => { const e = estadoTema(t); return `<tr><td class="nowrap"><button class="btn mini" data-act="moverTema" data-id="${t.id}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Subir">↑</button><button class="btn mini" data-act="moverTema" data-id="${t.id}" data-d="1" ${i === ts.length - 1 ? 'disabled' : ''} aria-label="Bajar">↓</button></td><td>${esc(t.bloque || '')}</td><td><a href="#/tema/${t.id}">${esc(t.titulo)}</a></td><td>${t.paginas || ''}</td><td>${e.estado}${e.ultimoPct != null ? ' ' + chipPct(e.ultimoPct) : ''}</td></tr>`; }).join('') || '<tr><td colspan="5">Sin temas.</td></tr>'}
@@ -140,6 +145,7 @@ export function vistaTemario() {
       <label>Nombre<input name="nombre" required placeholder="Derecho Constitucional"></label>
       <label>Tipo de examen<select name="tipoExamen">${opciones(TIPOS_EXAMEN, 'desarrollo')}</select></label>
       <label>Fecha de examen<input type="date" name="fechaExamen"></label>
+      <label>Terminar temario antes de (opcional)<input type="date" name="fechaTemario"></label>
       <button class="btn prim">Crear</button>
     </form>
     <p class="chico">El tipo de examen decide cómo se hace el recuerdo en frío de los repasos y qué ayudas aparecen. ${ayuda('repasos')}</p>
@@ -252,7 +258,7 @@ export function vistaTracker() {
   </div>
   <p class="sub">Último estado: ${cuenta('verde')} verdes · ${cuenta('naranja')} naranjas · ${cuenta('rojo')} rojos · ${est.length - ultimos.length} sin estudiar. Capas de pintura: no se espera verde al principio.</p>
   <div class="tabla-scroll"><table class="tabla tracker">
-    <thead><tr><th class="fijo">Tema</th><th>Págs</th><th>1ª</th>${Array.from({ length: maxR }, (_, i) => `<th>R${i + 1}</th>`).join('')}<th>Próximo</th><th title="Prioridad para repasar (teoría + va peor + menos trabajado)">Prio.</th></tr></thead>
+    <thead><tr><th class="fijo">Tema</th><th>Págs</th><th>1ª</th>${Array.from({ length: maxR }, (_, i) => `<th>R${i + 1}</th>`).join('')}<th title="Fecha según la teoría de intervalos. Es solo una referencia: tú eliges los repasos de cada semana en Plan.">Próx. teórico</th><th title="Prioridad para repasar (teoría + va peor + menos trabajado)">Prio.</th></tr></thead>
     <tbody>${est.map(({ t, e }) => {
       let cab = '';
       if (!asigId && t.asignaturaId !== asigAnt) { asigAnt = t.asignaturaId; bloqueAnt = null; cab += `<tr class="grupo a"><td colspan="${maxR + 5}">${esc(asignatura(t.asignaturaId)?.nombre || '')}</td></tr>`; }
@@ -288,10 +294,10 @@ export function vistaPlan() {
 
   <section class="tarjeta">
     <h2>Hacer números (claridad)</h2>
-    <div class="tabla-scroll"><table class="tabla compacta"><thead><tr><th>Asignatura</th><th>Examen</th><th>Semanas</th><th>Pendientes</th><th>Temas/semana</th></tr></thead><tbody>
-    ${asigs.map((a) => { const m = numerosPlan(a.id); return `<tr><td>${esc(a.nombre)}</td><td>${a.fechaExamen ? fCorta(a.fechaExamen) : '<a href="#/temario">poner fecha</a>'}</td><td>${m.semanas ?? '—'}</td><td>${m.pendientes.length}/${m.total}</td><td><b>${m.ritmoTemas != null ? round(m.ritmoTemas, 2) : '—'}</b></td></tr>`; }).join('')}
+    <div class="tabla-scroll"><table class="tabla compacta"><thead><tr><th>Asignatura</th><th>Contar hasta</th><th>Semanas</th><th>Pendientes</th><th>Temas/semana</th></tr></thead><tbody>
+    ${asigs.map((a) => { const m = numerosPlan(a.id); return `<tr><td>${esc(a.nombre)}</td><td>${a.fechaTemario ? fCorta(a.fechaTemario) + ' <small>(temario)</small>' : a.fechaExamen ? fCorta(a.fechaExamen) + ' <small>(examen)</small>' : '<a href="#/temario">poner fecha</a>'}</td><td>${m.semanas ?? '—'}</td><td>${m.pendientes.length}/${m.total}</td><td><b>${m.ritmoTemas != null ? round(m.ritmoTemas, 2) : '—'}</b></td></tr>`; }).join('')}
     </tbody></table></div>
-    <p class="chico">Se reservan las últimas <b>${c.semanasMargen}</b> semanas para repasos y simulacros (cámbialo en Ajustes). Si el ritmo no es asumible, decide qué temas sacrificar o dejar para el final.</p>
+    <p class="chico">Semanas = las que faltan hasta la fecha «terminar temario» de la asignatura o, si no la pusiste, hasta el examen. Ambas fechas se ponen en <a href="#/temario">Temario</a>. Temas/semana = temas pendientes ÷ semanas. Si el ritmo no es asumible, decide qué temas sacrificar o dejar para el final.</p>
   </section>
 
   <form data-form="semana" data-auto class="rejilla">
@@ -299,7 +305,7 @@ export function vistaPlan() {
     <section class="tarjeta">
       <h2>Capacidad</h2>
       <div class="fila"><label>Bloques disponibles esta semana<input type="number" name="bloquesDisponibles" min="0" value="${sem.bloquesDisponibles || n.bloquesSemana}"><small>${c.horasSemana} h/semana ÷ ${c.bloqueMin + c.descansoMin} min = ${n.bloquesSemana}</small></label>
-      <label class="check"><input type="checkbox" name="simulacro" ${sem.simulacro ? 'checked' : ''}> Simulacro (${c.bloquesSimulacro} bloques)</label></div>
+      <label class="check"><input type="checkbox" name="simulacro" ${sem.simulacro ? 'checked' : ''}> Simulacro: examen de práctica completo (~${c.bloquesSimulacro} bloques)</label></div>
       ${barras([
         { l: 'Temas nuevos', v: cap.bNuevos, txt: cap.bNuevos + ' bloques' },
         { l: 'Repasos', v: cap.bRep, txt: cap.bRep + ' bloques' },
@@ -317,7 +323,7 @@ export function vistaPlan() {
 
     <section class="tarjeta ancha">
       <h2>Repasos: repetición espaciada adaptativa ${ayuda('espaciada')}</h2>
-      <p class="chico">Tres ingredientes: <b>teoría</b> (≥ 1 = toca por intervalo ${c.intervalos.join('/')} días), <b>va peor</b> (último %), <b>menos trabajado</b> (nº repasos). Tú eliges.</p>
+      <p class="chico">Tres ingredientes: <b>teoría</b> (solo una referencia: ≥ 1 = ya pasó el intervalo teórico de ${c.intervalos.join('/')} días), <b>va peor</b> (último %), <b>menos trabajado</b> (nº repasos). Tú eliges.</p>
       ${cand.length ? `<div class="tabla-scroll"><table class="tabla compacta"><thead><tr><th></th><th>Tema</th><th>Teoría</th><th>Último</th><th>Repasos</th><th>Prioridad</th></tr></thead><tbody>
       ${cand.map((x) => `<tr><td><input type="checkbox" name="repasos[]" value="${x.t.id}" ${(sem.repasos || []).includes(x.t.id) ? 'checked' : ''} aria-label="Elegir"></td><td><a href="#/tema/${x.t.id}">${esc(nombreTema(x.t))}</a> <small>${esc(asignatura(x.t.asignaturaId)?.nombre || '')}</small></td><td class="${x.teoria >= 1 ? 'mal' : ''}">${x.teoria}</td><td>${chipPct(x.e.ultimoPct)}</td><td>${x.e.nRep}</td><td>${x.score}</td></tr>`).join('')}
       </tbody></table></div>` : vacio('Aún no hay temas estudiados.')}
@@ -325,7 +331,7 @@ export function vistaPlan() {
 
     <section class="tarjeta">
       <h2>Revisión semanal</h2>
-      ${[['tracker', 'Abrí el tracker y revisé la semana pasada'], ['repasos', 'Elegí repasos con los tres ingredientes'], ['nuevos', 'Elegí temas nuevos según el ritmo'], ['errores', 'Programé el día de errores (' + nombreDia(+c.diaErrores) + ')'], ['companero', 'Compartí el tracker con mi compañero'], ['sueno', 'El plan respeta sueño y tiempo libre']].map(([k, l]) => `<label class="check"><input type="checkbox" name="ck_${k}" ${ck[k] ? 'checked' : ''}> ${l}</label>`).join('')}
+      ${[['tracker', 'Abrí el tracker y revisé la semana pasada'], ['repasos', 'Elegí repasos con los tres ingredientes'], ['nuevos', 'Elegí temas nuevos según el ritmo'], ['errores', 'Tengo pensado qué día haré la revisión de errores'], ['companero', 'Compartí el tracker con mi compañero'], ['sueno', 'El plan respeta sueño y tiempo libre']].map(([k, l]) => `<label class="check"><input type="checkbox" name="ck_${k}" ${ck[k] ? 'checked' : ''}> ${l}</label>`).join('')}
       <label>Nota de la semana<textarea name="nota" rows="2">${esc(sem.nota || '')}</textarea></label>
       <a class="btn chico" href="#/ia/plan">Pedir propuesta a la IA</a>
     </section>
@@ -392,8 +398,8 @@ export function vistaErrores() {
   const grupos = {};
   for (const x of (tab === 'superados' ? todos.filter((x) => x.estado === 'superado') : activos)) (grupos[x.temaId || ''] ||= []).push(x);
   return `<h1>Documento de errores ${ayuda('subir-nota', 'Cómo subir nota')}</h1>
-  <p class="sub">Un día a la semana (${nombreDia(+db.config.diaErrores)}) te vuelves a enfrentar a tus errores: doble frecuencia para lo que fallas repetidamente. Dos aciertos seguidos → superado.</p>
-  <div class="fila"><button class="btn ${esDiaErrores() ? 'prim' : ''}" data-act="iniciar" data-tipo="errores" ${porRev ? '' : 'disabled'}>Revisar ahora (${porRev} pendientes esta semana)</button><button class="btn" data-act="capturar" data-k="error" data-tema="${tid}">+ Error</button><a class="btn" href="#/ia/errores/${tid}">Analizar con IA</a></div>
+  <p class="sub">Una vez por semana, el día que tú elijas, te vuelves a enfrentar a tus errores: doble frecuencia para lo que fallas repetidamente. Dos aciertos seguidos → superado. ${revisionErroresHecha() ? '<b>Revisión de esta semana hecha ✓</b>' : 'Esta semana aún no la haces.'}</p>
+  <div class="fila"><button class="btn ${revisionErroresHecha() ? '' : 'prim'}" data-act="iniciar" data-tipo="errores" ${porRev ? '' : 'disabled'}>Revisar ahora (${porRev} pendientes esta semana)</button><button class="btn" data-act="capturar" data-k="error" data-tema="${tid}">+ Error</button><a class="btn" href="#/ia/errores/${tid}">Analizar con IA</a></div>
   <div class="fila">
     <div class="segmentos">${[['activos', 'Activos'], ['superados', 'Superados'], ['problemas', 'Problemas STEM']].map(([k, l]) => `<a class="${k === tab ? 'activo' : ''}" href="#/errores?v=${k}${tid ? '&t=' + tid : ''}">${l}</a>`).join('')}</div>
     <label>Tema<select data-nav="errores" data-extra="v=${tab}">${opciones(Object.fromEntries(temasOrdenados().map((t) => [t.id, nombreTemaLargo(t)])), tid, 'Todos')}</select></label>
@@ -573,8 +579,8 @@ export function vistaAjustes() {
     <label>Tu perfil (contexto para la IA)<input name="perfil" value="${esc(c.perfil)}" placeholder="Opositor a Hacienda, vengo de ingeniería, no sé de leyes"></label>
     <div class="fila">${num('bloqueMin', 'Bloque (min)', 'min=20 max=120')}${num('descansoMin', 'Descanso (min)', 'min=5 max=30')}${num('primingMin', 'Priming (min)', 'min=0 max=15')}${num('reconstruccionMin', 'Reconstrucción (min)', 'min=0 max=15')}</div>
     <div class="fila">${num('ritmo', 'Ritmo objetivo (caras/h)', 'min=1 max=20 step=0.5')}${num('horasSemana', 'Horas de estudio / semana', 'min=1 max=80')}${num('bloquesPorRepaso', 'Bloques por repaso', 'min=0.5 max=4 step=0.5')}${num('bloquesSimulacro', 'Bloques por simulacro', 'min=1 max=10')}</div>
-    <div class="fila">${num('semanasMargen', 'Semanas finales de margen', 'min=0 max=12')}<label>Intervalos de repaso (días)<input name="intervalos" value="${c.intervalos.join(', ')}"></label>${num('umbralNaranja', 'Naranja desde (%)', 'min=0 max=100')}${num('umbralVerde', 'Verde desde (%)', 'min=0 max=100')}</div>
-    <div class="fila"><label>Día de errores<select name="diaErrores">${opciones(Object.fromEntries([1, 2, 3, 4, 5, 6, 0].map((d) => [d, nombreDia(d)])), c.diaErrores)}</select></label>${num('lluviaMin', 'Lluvia fina (min/día)', 'min=5 max=40')}${num('dudasMin', 'Resolver dudas (min)', 'min=10 max=45')}${num('atascoMin', 'Atasco máximo (min)', 'min=1 max=15')}</div>
+    <div class="fila"><label>Intervalos de repaso (días)<input name="intervalos" value="${c.intervalos.join(', ')}"></label>${num('umbralNaranja', 'Naranja desde (%)', 'min=0 max=100')}${num('umbralVerde', 'Verde desde (%)', 'min=0 max=100')}</div>
+    <div class="fila">${num('lluviaMin', 'Lluvia fina (min/día)', 'min=5 max=40')}${num('dudasMin', 'Resolver dudas (min)', 'min=10 max=45')}${num('atascoMin', 'Atasco máximo (min)', 'min=1 max=15')}</div>
     <div class="fila">${num('iaMin', 'Temporizador IA (min)', 'min=1 max=60')}${num('intentoMin', 'Límite por problema (min)', 'min=1 max=60')}${num('suenoMin', 'Sueño objetivo (h)', 'min=5 max=10 step=0.5')}</div>
     <label>URL pública de la app (para enlazar metodo.md en los prompts)<input name="urlApp" value="${esc(c.urlApp || (location.protocol.startsWith('http') ? location.origin + location.pathname : ''))}"></label>
     <label>Modo de prompt por defecto<select name="modoPrompt">${opciones({ datos: 'Incluir datos en el texto', gist: 'Claude Code lee el gist' }, c.modoPrompt)}</select></label>
@@ -672,7 +678,7 @@ registrarForm({
   },
   config(o) {
     const ints = String(o.intervalos).split(/[,\s]+/).map(Number).filter((x) => x > 0);
-    db.setConfig({ ...o, intervalos: ints.length ? ints : CONFIG_DEF.intervalos, diaErrores: +o.diaErrores });
+    db.setConfig({ ...o, intervalos: ints.length ? ints : CONFIG_DEF.intervalos });
   },
   async gist(o) {
     setGistCfg({ token: o.token, id: o.id });

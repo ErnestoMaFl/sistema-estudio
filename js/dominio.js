@@ -113,23 +113,31 @@ export function candidatosRepaso(asigId) {
 }
 
 // Hacer números: semanas, temas y capacidad semanal.
+// Semanas = hasta la fecha «terminar temario» de cada asignatura o, si no hay, hasta su examen.
 export function numerosPlan(asigId) {
   const c = db.config;
   const asigs = asigId ? [asignatura(asigId)].filter(Boolean) : db.all('asignaturas');
+  const porAsig = asigs.map((a) => {
+    const limite = a.fechaTemario || a.fechaExamen || null;
+    const dias = limite ? diasEntre(hoy(), limite) : null;
+    const sem = dias != null ? Math.max(0, Math.ceil(dias / 7)) : null;
+    const pend = temasOrdenados(a.id).filter((t) => !estadoTema(t).primera);
+    return { a, limite, porTemario: !!a.fechaTemario, semanas: sem, pendientes: pend.length, ritmo: sem ? pend.length / sem : null };
+  });
   const fechas = asigs.map((a) => a.fechaExamen).filter(Boolean).sort();
   const examen = fechas[0] || null;
   const diasExamen = examen ? diasEntre(hoy(), examen) : null;
-  const semanas = diasExamen != null ? Math.max(0, Math.ceil(diasExamen / 7)) : null;
-  const semanasUtiles = semanas != null ? Math.max(1, semanas - c.semanasMargen) : null;
+  const conSemanas = porAsig.filter((x) => x.semanas != null);
+  const semanas = conSemanas.length ? Math.min(...conSemanas.map((x) => x.semanas)) : null;
   const temas = temasOrdenados(asigId);
   const est = temas.map((t) => ({ t, e: estadoTema(t) }));
   const pendientes = est.filter((x) => !x.e.primera);
-  const ritmoTemas = semanasUtiles ? pendientes.length / semanasUtiles : null;
+  const ritmoTemas = porAsig.some((x) => x.ritmo != null) ? sum(porAsig.map((x) => x.ritmo || 0)) : null;
   const minBloque = c.bloqueMin;
   const bloquesSemana = Math.floor((c.horasSemana * 60) / (c.bloqueMin + c.descansoMin));
   const pagsMedia = avg(temas.map((t) => +t.paginas).filter(Boolean)) || 20;
   const bloquesPorTema = (p) => Math.max(1, Math.ceil(((+p || pagsMedia) - 0) / c.ritmo / (minBloque / 60)));
-  return { examen, diasExamen, semanas, semanasUtiles, total: temas.length, estudiados: est.length - pendientes.length, pendientes, ritmoTemas, bloquesSemana, bloquesPorTema, pagsMedia };
+  return { examen, diasExamen, semanas, porAsig, total: temas.length, estudiados: est.length - pendientes.length, pendientes, ritmoTemas, bloquesSemana, bloquesPorTema, pagsMedia };
 }
 
 export function capacidadSemana(sem) {
@@ -158,7 +166,8 @@ export function revisarError(x, bien) {
   const seguidos = bien ? (x.aciertosSeguidos || 0) + 1 : 0;
   return db.put('errores', { ...x, aciertosSeguidos: seguidos, veces: (x.veces || 1) + (bien ? 0 : 1), ultimaRevision: hoy(), estado: seguidos >= 2 ? 'superado' : 'activo' });
 }
-export const esDiaErrores = () => new Date().getDay() === +db.config.diaErrores;
+// «Un día a la semana», el que tú elijas: basta saber si ya hiciste la revisión esta semana.
+export const revisionErroresHecha = () => db.all('sesiones').some((s) => s.tipo === 'errores' && s.fecha >= lunes());
 export const erroresPorRevisarSemana = () => erroresActivos().filter((x) => !x.ultimaRevision || x.ultimaRevision < lunes());
 
 // Pilares de la motivación (progreso, adherencia, claridad).
@@ -193,9 +202,9 @@ export function resumenMarkdown({ corto = false } = {}) {
   L.push(`# Estado de mi sistema de estudio (${hoy()})`, '');
   if (c.perfil) L.push(`Perfil: ${c.perfil}`, '');
   L.push(`Config: bloques ${c.bloqueMin}+${c.descansoMin} min · ritmo objetivo ${c.ritmo} caras/h · ${c.horasSemana} h/semana (${n.bloquesSemana} bloques) · umbrales naranja ${c.umbralNaranja}% / verde ${c.umbralVerde}% · intervalos ${c.intervalos.join(', ')} días`, '');
-  L.push('## Números', `- Examen más próximo: ${n.examen || 'sin fecha'}${n.semanas != null ? ` (${n.semanas} semanas; ${n.semanasUtiles} útiles para temas nuevos)` : ''}`, `- Temas: ${n.estudiados}/${n.total} estudiados (primera pasada). Pendientes: ${n.pendientes.length}. Ritmo necesario: ${n.ritmoTemas != null ? round(n.ritmoTemas, 2) + ' temas/semana' : '?'}`, '');
+  L.push('## Números', `- Examen más próximo: ${n.examen || 'sin fecha'}${n.semanas != null ? ` (${n.semanas} semanas)` : ''}`, `- Temas: ${n.estudiados}/${n.total} estudiados (primera pasada). Pendientes: ${n.pendientes.length}. Ritmo necesario: ${n.ritmoTemas != null ? round(n.ritmoTemas, 2) + ' temas/semana' : '?'}`, '');
   for (const a of db.all('asignaturas')) {
-    L.push(`## ${a.nombre} — examen: ${TIPOS_EXAMEN[a.tipoExamen] || a.tipoExamen}${a.fechaExamen ? ' el ' + a.fechaExamen : ''}`);
+    L.push(`## ${a.nombre} — examen: ${TIPOS_EXAMEN[a.tipoExamen] || a.tipoExamen}${a.fechaExamen ? ' el ' + a.fechaExamen : ''}${a.fechaTemario ? ' · terminar temario antes de ' + a.fechaTemario : ''}`);
     L.push('| Tema | Págs | Estado | 1ª pasada | Repasos (fecha:%) | Próximo | Dudas abiertas | Errores activos |', '|---|---|---|---|---|---|---|---|');
     for (const t of temasOrdenados(a.id)) {
       const e = estadoTema(t);

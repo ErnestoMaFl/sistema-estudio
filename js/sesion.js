@@ -16,7 +16,7 @@ export const TIPOS_SESION = {
   dudas: { n: 'Resolver dudas', d: 'Brújula de la confusión: 20-30 min al final de la sesión.' },
   lluvia: { n: 'Lluvia fina', d: '10-20 min de tarjetas para datos y literales.' },
   errores: { n: 'Documento de errores', d: 'Revisión semanal: doble frecuencia para lo que fallas.' },
-  simulacro: { n: 'Simulacro', d: 'Examen completo en condiciones reales.' },
+  simulacro: { n: 'Simulacro', d: 'Examen de práctica completo: mismo formato y duración que el real, sin apuntes. Opcional.' },
 };
 
 function fasesPara(tipo, opts) {
@@ -267,6 +267,7 @@ function panel(k, t) {
       <p>Mira solo tu mapa. Recorre cada palabra y explica en voz alta, <b>sin mirar el libro</b>, qué querías decir. Cuesta: así se interioriza.</p>
       ${check('r1', 'Reconstruí la explicación desde el mapa')}
       ${check('r2', 'Marqué lo que no pude reconstruir (será lo primero en el repaso)')}
+      <button class="btn prim grande" data-act="faseSig">Ya terminé, pasar al cierre →</button>
       ${capturas(t)}</div>`;
     case 'frio': return panelFrio(t);
     case 'tarjetas': {
