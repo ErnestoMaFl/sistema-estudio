@@ -47,6 +47,9 @@ export const DESCANSOS = [
   'Ir por agua o café, en silencio',
   'Ojos cerrados, respiración lenta',
 ];
+// Teoría de la repetición espaciada tal como la cita el video (1-2 d, 4-5 d, 1 semana, 2 semanas, 1 mes).
+// No es configurable: es solo uno de los tres ingredientes para que TÚ elijas los repasos de la semana.
+export const INTERVALOS_TEORIA = [2, 5, 7, 14, 30];
 export const FASES_DES = ['Estructura', 'Comprensión oral', 'Redacción y forma', 'Datos'];
 
 export function color(pct) {
@@ -85,7 +88,7 @@ export function estadoTema(t) {
   const ultimoRep = repasos[repasos.length - 1];
   const ultimaFecha = ultimoRep?.fecha || primera;
   const ultimoPct = ultimoRep ? ultimoRep.pct : (primera ? t.comprension ?? null : null);
-  const ints = db.config.intervalos;
+  const ints = INTERVALOS_TEORIA;
   const nRep = repasos.length;
   const intervalo = ints[Math.min(nRep, ints.length - 1)];
   const proximo = ultimaFecha ? sumaDias(ultimaFecha, intervalo) : null;
@@ -201,7 +204,7 @@ export function resumenMarkdown({ corto = false } = {}) {
   const L = [];
   L.push(`# Estado de mi sistema de estudio (${hoy()})`, '');
   if (c.perfil) L.push(`Perfil: ${c.perfil}`, '');
-  L.push(`Config: bloques ${c.bloqueMin}+${c.descansoMin} min · ritmo objetivo ${c.ritmo} caras/h · ${c.horasSemana} h/semana (${n.bloquesSemana} bloques) · umbrales naranja ${c.umbralNaranja}% / verde ${c.umbralVerde}% · intervalos ${c.intervalos.join(', ')} días`, '');
+  L.push(`Config: bloques ${c.bloqueMin}+${c.descansoMin} min · ritmo objetivo ${c.ritmo} caras/h · ${c.horasSemana} h/semana (${n.bloquesSemana} bloques) · umbrales naranja ${c.umbralNaranja}% / verde ${c.umbralVerde}%`, '');
   L.push('## Números', `- Examen más próximo: ${n.examen || 'sin fecha'}${n.semanas != null ? ` (${n.semanas} semanas)` : ''}`, `- Temas: ${n.estudiados}/${n.total} estudiados (primera pasada). Pendientes: ${n.pendientes.length}. Ritmo necesario: ${n.ritmoTemas != null ? round(n.ritmoTemas, 2) + ' temas/semana' : '?'}`, '');
   for (const a of db.all('asignaturas')) {
     L.push(`## ${a.nombre} — examen: ${TIPOS_EXAMEN[a.tipoExamen] || a.tipoExamen}${a.fechaExamen ? ' el ' + a.fechaExamen : ''}${a.fechaTemario ? ' · terminar temario antes de ' + a.fechaTemario : ''}`);

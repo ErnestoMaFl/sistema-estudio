@@ -63,7 +63,6 @@ export const CONFIG_DEF = {
   horasSemana: 20,
   bloquesPorRepaso: 1,
   bloquesSimulacro: 4,
-  intervalos: [2, 5, 7, 14, 30],
   umbralNaranja: 50, umbralVerde: 70,
   lluviaMin: 15,
   suenoMin: 7,

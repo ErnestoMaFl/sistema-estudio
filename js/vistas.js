@@ -323,7 +323,7 @@ export function vistaPlan() {
 
     <section class="tarjeta ancha">
       <h2>Repasos: repetición espaciada adaptativa ${ayuda('espaciada')}</h2>
-      <p class="chico">Tres ingredientes: <b>teoría</b> (solo una referencia: ≥ 1 = ya pasó el intervalo teórico de ${c.intervalos.join('/')} días), <b>va peor</b> (último %), <b>menos trabajado</b> (nº repasos). Tú eliges.</p>
+      <p class="chico">Tres ingredientes: <b>teoría</b> (solo una referencia: ≥ 1 = ya pasó el intervalo teórico 1-2 / 4-5 / 7 / 14 / 30 días), <b>va peor</b> (último %), <b>menos trabajado</b> (nº repasos). Tú eliges.</p>
       ${cand.length ? `<div class="tabla-scroll"><table class="tabla compacta"><thead><tr><th></th><th>Tema</th><th>Teoría</th><th>Último</th><th>Repasos</th><th>Prioridad</th></tr></thead><tbody>
       ${cand.map((x) => `<tr><td><input type="checkbox" name="repasos[]" value="${x.t.id}" ${(sem.repasos || []).includes(x.t.id) ? 'checked' : ''} aria-label="Elegir"></td><td><a href="#/tema/${x.t.id}">${esc(nombreTema(x.t))}</a> <small>${esc(asignatura(x.t.asignaturaId)?.nombre || '')}</small></td><td class="${x.teoria >= 1 ? 'mal' : ''}">${x.teoria}</td><td>${chipPct(x.e.ultimoPct)}</td><td>${x.e.nRep}</td><td>${x.score}</td></tr>`).join('')}
       </tbody></table></div>` : vacio('Aún no hay temas estudiados.')}
@@ -579,7 +579,7 @@ export function vistaAjustes() {
     <label>Tu perfil (contexto para la IA)<input name="perfil" value="${esc(c.perfil)}" placeholder="Opositor a Hacienda, vengo de ingeniería, no sé de leyes"></label>
     <div class="fila">${num('bloqueMin', 'Bloque (min)', 'min=20 max=120')}${num('descansoMin', 'Descanso (min)', 'min=5 max=30')}${num('primingMin', 'Priming (min)', 'min=0 max=15')}${num('reconstruccionMin', 'Reconstrucción (min)', 'min=0 max=15')}</div>
     <div class="fila">${num('ritmo', 'Ritmo objetivo (caras/h)', 'min=1 max=20 step=0.5')}${num('horasSemana', 'Horas de estudio / semana', 'min=1 max=80')}${num('bloquesPorRepaso', 'Bloques por repaso', 'min=0.5 max=4 step=0.5')}${num('bloquesSimulacro', 'Bloques por simulacro', 'min=1 max=10')}</div>
-    <div class="fila"><label>Intervalos de repaso (días)<input name="intervalos" value="${c.intervalos.join(', ')}"></label>${num('umbralNaranja', 'Naranja desde (%)', 'min=0 max=100')}${num('umbralVerde', 'Verde desde (%)', 'min=0 max=100')}</div>
+    <div class="fila">${num('umbralNaranja', 'Naranja desde (%)', 'min=0 max=100')}${num('umbralVerde', 'Verde desde (%)', 'min=0 max=100')}</div>
     <div class="fila">${num('lluviaMin', 'Lluvia fina (min/día)', 'min=5 max=40')}${num('dudasMin', 'Resolver dudas (min)', 'min=10 max=45')}${num('atascoMin', 'Atasco máximo (min)', 'min=1 max=15')}</div>
     <div class="fila">${num('iaMin', 'Temporizador IA (min)', 'min=1 max=60')}${num('intentoMin', 'Límite por problema (min)', 'min=1 max=60')}${num('suenoMin', 'Sueño objetivo (h)', 'min=5 max=10 step=0.5')}</div>
     <label>URL pública de la app (para enlazar metodo.md en los prompts)<input name="urlApp" value="${esc(c.urlApp || (location.protocol.startsWith('http') ? location.origin + location.pathname : ''))}"></label>
@@ -677,8 +677,7 @@ registrarForm({
     db.put('semanas', { ...prev, id: o.id, nuevos: o.nuevos || [], repasos: o.repasos || [], simulacro: o.simulacro, bloquesDisponibles: o.bloquesDisponibles, nota: o.nota, check });
   },
   config(o) {
-    const ints = String(o.intervalos).split(/[,\s]+/).map(Number).filter((x) => x > 0);
-    db.setConfig({ ...o, intervalos: ints.length ? ints : CONFIG_DEF.intervalos });
+    db.setConfig(o);
   },
   async gist(o) {
     setGistCfg({ token: o.token, id: o.id });
