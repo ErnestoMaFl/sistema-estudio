@@ -1,7 +1,7 @@
 // Vistas: Hoy, Temario, Tema, Tracker, Plan, Dudas, Errores, Datos, Analítica, IA, Guía y Ajustes.
 import { db, esc, hoy, fLarga, fCorta, sumaDias, semanaId, lunes, diasEntre, round, sum, avg, nombreDia, syncInfo, gistCfg, setGistCfg, crearGist, sincronizar, probarToken, syncActivo, vaciarInbox, descargar, ARCH, CONFIG_DEF, lote, parseF, fechaISO } from './core.js';
 import { TIPOS_EXAMEN, MODOS_REPASO, CAT_DUDA, TIPO_FALLO, CAUSAS, FASES_DES, color, etiquetaColor, asignatura, tema, nombreTema, nombreTemaLargo, tipoExamenTema, temasOrdenados, estadoTema, candidatosRepaso, numerosPlan, capacidadSemana, semana, tarjetasPendientes, erroresActivos, erroresPorRevisarSemana, revisarError, revisionErroresHecha, pilares, resumenMarkdown, fechaRel } from './dominio.js';
-import { registrar, registrarForm, toast, modal, cerrarModal, preguntar, copiarConAviso, opciones, ayuda, md, leerForm, respuestaIA, chipIA } from './ui.js';
+import { registrar, registrarForm, toast, modal, cerrarModal, preguntar, copiarConAviso, opciones, ayuda, md, leerForm, respuestaIA, chipIA, q } from './ui.js';
 import { PROMPTS, GRUPOS, promptPorId, extraerJSON, resumenImport, aplicarImport } from './prompts.js';
 import { sesionActiva, iniciar, revisor, revisorEstado } from './sesion.js';
 
@@ -123,9 +123,9 @@ export function vistaTemario() {
       <form data-form="asignatura" data-auto class="fila">
         <input type="hidden" name="id" value="${a.id}">
         <label>Asignatura<input name="nombre" value="${esc(a.nombre)}" required></label>
-        <label>Tipo de examen<select name="tipoExamen">${opciones(TIPOS_EXAMEN, a.tipoExamen)}</select></label>
-        <label>Fecha de examen<input type="date" name="fechaExamen" value="${a.fechaExamen || ''}"></label>
-        <label>Terminar temario antes de (opcional)<input type="date" name="fechaTemario" value="${a.fechaTemario || ''}"></label>
+        <label><span>Tipo de examen ${q(AYUDA_ASIG.tipoExamen)}</span><select name="tipoExamen">${opciones(TIPOS_EXAMEN, a.tipoExamen)}</select></label>
+        <label><span>Fecha de examen ${q(AYUDA_ASIG.fechaExamen)}</span><input type="date" name="fechaExamen" value="${a.fechaExamen || ''}"></label>
+        <label><span>Terminar temario antes de (opcional) ${q(AYUDA_ASIG.fechaTemario)}</span><input type="date" name="fechaTemario" value="${a.fechaTemario || ''}"></label>
       </form>
       <div class="tabla-scroll"><table class="tabla compacta"><thead><tr><th></th><th>Bloque</th><th>Tema</th><th>Págs</th><th>Estado</th></tr></thead><tbody>
       ${ts.map((t, i) => { const e = estadoTema(t); return `<tr><td class="nowrap"><button class="btn mini" data-act="moverTema" data-id="${t.id}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Subir">↑</button><button class="btn mini" data-act="moverTema" data-id="${t.id}" data-d="1" ${i === ts.length - 1 ? 'disabled' : ''} aria-label="Bajar">↓</button></td><td>${esc(t.bloque || '')}</td><td><a href="#/tema/${t.id}">${esc(t.titulo)}</a></td><td>${t.paginas || ''}</td><td>${e.estado}${e.ultimoPct != null ? ' ' + chipPct(e.ultimoPct) : ''}</td></tr>`; }).join('') || '<tr><td colspan="5">Sin temas.</td></tr>'}
@@ -143,9 +143,9 @@ export function vistaTemario() {
     <h2>Nueva asignatura</h2>
     <form data-form="asignatura" class="fila">
       <label>Nombre<input name="nombre" required placeholder="Derecho Constitucional"></label>
-      <label>Tipo de examen<select name="tipoExamen">${opciones(TIPOS_EXAMEN, 'desarrollo')}</select></label>
-      <label>Fecha de examen<input type="date" name="fechaExamen"></label>
-      <label>Terminar temario antes de (opcional)<input type="date" name="fechaTemario"></label>
+      <label><span>Tipo de examen ${q(AYUDA_ASIG.tipoExamen)}</span><select name="tipoExamen">${opciones(TIPOS_EXAMEN, 'desarrollo')}</select></label>
+      <label><span>Fecha de examen ${q(AYUDA_ASIG.fechaExamen)}</span><input type="date" name="fechaExamen"></label>
+      <label><span>Terminar temario antes de (opcional) ${q(AYUDA_ASIG.fechaTemario)}</span><input type="date" name="fechaTemario"></label>
       <button class="btn prim">Crear</button>
     </form>
     <p class="chico">El tipo de examen decide cómo se hace el recuerdo en frío de los repasos y qué ayudas aparecen. ${ayuda('repasos')}</p>
@@ -164,7 +164,7 @@ export function vistaTema(id) {
   const causas = t.causas || [];
   return `<p class="miga"><a href="#/temario">${esc(a?.nombre || 'Temario')}</a> ›</p>
   <h1>${esc(t.titulo)}</h1>
-  <p class="sub">${esc(TIPOS_EXAMEN[ex])} · ${e.estado} · ${e.paginasHechas}/${t.paginas || '?'} caras · ${round(e.minutos / 60, 1)} h${e.proximo ? ' · próximo repaso ' + fechaRel(e.proximo) : ''}</p>
+  <p class="sub">${esc(TIPOS_EXAMEN[ex])} · ${e.estado} · ${e.paginasHechas}/${t.paginas || '?'} caras · ${round(e.minutos / 60, 1)} h${e.ultimaFecha ? ' · ' + e.dias + ' d sin repasar' : ''}</p>
   <div class="fila">
     ${!e.primera ? `<button class="btn prim" data-act="iniciar" data-tipo="nuevo" data-tema="${id}">Estudiar (LAM)</button>` : ''}
     ${e.primera ? `<button class="btn prim" data-act="iniciar" data-tipo="repaso" data-tema="${id}">Repasar</button>` : ''}
@@ -258,17 +258,16 @@ export function vistaTracker() {
   </div>
   <p class="sub">Último estado: ${cuenta('verde')} verdes · ${cuenta('naranja')} naranjas · ${cuenta('rojo')} rojos · ${est.length - ultimos.length} sin estudiar. Capas de pintura: no se espera verde al principio.</p>
   <div class="tabla-scroll"><table class="tabla tracker">
-    <thead><tr><th class="fijo">Tema</th><th>Págs</th><th>1ª</th>${Array.from({ length: maxR }, (_, i) => `<th>R${i + 1}</th>`).join('')}<th title="Fecha según la teoría de intervalos. Es solo una referencia: tú eliges los repasos de cada semana en Plan.">Próx. teórico</th><th title="Prioridad para repasar (teoría + va peor + menos trabajado)">Prio.</th></tr></thead>
+    <thead><tr><th class="fijo">Tema</th><th>Págs</th><th>1ª</th>${Array.from({ length: maxR }, (_, i) => `<th>R${i + 1}</th>`).join('')}<th title="Días desde el último repaso (o desde la 1ª pasada)">Sin repasar</th><th title="Prioridad para repasar (tiempo sin repasar + va peor + menos trabajado)">Prio.</th></tr></thead>
     <tbody>${est.map(({ t, e }) => {
       let cab = '';
       if (!asigId && t.asignaturaId !== asigAnt) { asigAnt = t.asignaturaId; bloqueAnt = null; cab += `<tr class="grupo a"><td colspan="${maxR + 5}">${esc(asignatura(t.asignaturaId)?.nombre || '')}</td></tr>`; }
       if ((t.bloque || '') !== bloqueAnt) { bloqueAnt = t.bloque || ''; if (t.bloque) cab += `<tr class="grupo"><td colspan="${maxR + 5}">${esc(t.bloque)}</td></tr>`; }
       const c = cand.get(t.id);
-      const venc = e.proximo && e.proximo <= hoy();
       return cab + `<tr data-ir="#/tema/${t.id}"><td class="fijo"><a href="#/tema/${t.id}">${esc(t.titulo)}</a></td><td>${t.paginas || ''}</td>
         <td class="c-${e.primera ? 'azul' : e.estado === 'en curso' ? 'curso' : 'gris'}">${e.primera ? `${t.comprension ?? ''}${t.comprension != null ? '%' : ''}<small>${fCorta(e.primera)}</small>` : e.estado === 'en curso' ? `<small>${e.paginasHechas}/${t.paginas || '?'}</small>` : ''}</td>
         ${Array.from({ length: maxR }, (_, i) => { const r = e.repasos[i]; return r ? `<td class="c-${color(r.pct)}" title="${esc((r.modo || '') + ' ' + (r.notas || ''))}">${r.pct}%<small>${fCorta(r.fecha)}</small></td>` : '<td></td>'; }).join('')}
-        <td class="${venc ? 'mal' : ''}">${e.proximo ? fechaRel(e.proximo) : ''}</td><td>${c ? c.score : ''}</td></tr>`;
+        <td>${e.ultimaFecha ? e.dias + ' d' : ''}</td><td>${c ? c.score : ''}</td></tr>`;
     }).join('') || `<tr><td colspan="6">Sin temas. <a href="#/temario">Crea tu temario</a>.</td></tr>`}</tbody>
   </table></div>`;
 }
@@ -304,7 +303,7 @@ export function vistaPlan() {
     <input type="hidden" name="id" value="${sid}">
     <section class="tarjeta">
       <h2>Capacidad</h2>
-      <div class="fila"><label>Bloques disponibles esta semana<input type="number" name="bloquesDisponibles" min="0" value="${sem.bloquesDisponibles || n.bloquesSemana}"><small>${c.horasSemana} h/semana ÷ ${c.bloqueMin + c.descansoMin} min = ${n.bloquesSemana}</small></label>
+      <div class="fila"><label><span>Bloques disponibles esta semana ${q('Bloques que de verdad puedes estudiar esta semana. Por defecto sale de «Horas de estudio / semana» de Ajustes; cámbialo aquí si esta semana tienes más o menos tiempo. Con esto la app calcula cuántos repasos caben.')}</span><input type="number" name="bloquesDisponibles" min="0" value="${sem.bloquesDisponibles || n.bloquesSemana}"><small>${c.horasSemana} h/semana ÷ ${c.bloqueMin + c.descansoMin} min = ${n.bloquesSemana}</small></label>
       <label class="check"><input type="checkbox" name="simulacro" ${sem.simulacro ? 'checked' : ''}> Simulacro: examen de práctica completo (~${c.bloquesSimulacro} bloques)</label></div>
       ${barras([
         { l: 'Temas nuevos', v: cap.bNuevos, txt: cap.bNuevos + ' bloques' },
@@ -323,9 +322,9 @@ export function vistaPlan() {
 
     <section class="tarjeta ancha">
       <h2>Repasos: repetición espaciada adaptativa ${ayuda('espaciada')}</h2>
-      <p class="chico">Tres ingredientes: <b>teoría</b> (solo una referencia: ≥ 1 = ya pasó el intervalo teórico 1-2 / 4-5 / 7 / 14 / 30 días), <b>va peor</b> (último %), <b>menos trabajado</b> (nº repasos). Tú eliges.</p>
-      ${cand.length ? `<div class="tabla-scroll"><table class="tabla compacta"><thead><tr><th></th><th>Tema</th><th>Teoría</th><th>Último</th><th>Repasos</th><th>Prioridad</th></tr></thead><tbody>
-      ${cand.map((x) => `<tr><td><input type="checkbox" name="repasos[]" value="${x.t.id}" ${(sem.repasos || []).includes(x.t.id) ? 'checked' : ''} aria-label="Elegir"></td><td><a href="#/tema/${x.t.id}">${esc(nombreTema(x.t))}</a> <small>${esc(asignatura(x.t.asignaturaId)?.nombre || '')}</small></td><td class="${x.teoria >= 1 ? 'mal' : ''}">${x.teoria}</td><td>${chipPct(x.e.ultimoPct)}</td><td>${x.e.nRep}</td><td>${x.score}</td></tr>`).join('')}
+      <p class="chico">Tres ingredientes: <b>tiempo sin repasar</b>, <b>va peor</b> (último %) y <b>menos trabajado</b> (nº repasos). La prioridad los combina; tú marcas los que caben esta semana y «Hoy» te muestra solo esos.</p>
+      ${cand.length ? `<div class="tabla-scroll"><table class="tabla compacta"><thead><tr><th></th><th>Tema</th><th>Sin repasar</th><th>Último</th><th>Repasos</th><th>Prioridad</th></tr></thead><tbody>
+      ${cand.map((x) => `<tr><td><input type="checkbox" name="repasos[]" value="${x.t.id}" ${(sem.repasos || []).includes(x.t.id) ? 'checked' : ''} aria-label="Elegir"></td><td><a href="#/tema/${x.t.id}">${esc(nombreTema(x.t))}</a> <small>${esc(asignatura(x.t.asignaturaId)?.nombre || '')}</small></td><td>${x.e.dias} d</td><td>${chipPct(x.e.ultimoPct)}</td><td>${x.e.nRep}</td><td>${x.score}</td></tr>`).join('')}
       </tbody></table></div>` : vacio('Aún no hay temas estudiados.')}
     </section>
 
@@ -556,17 +555,45 @@ export function vistaGuia(ancla) {
   return `<div class="guia"><nav class="toc"><input type="search" id="buscar-guia" placeholder="Buscar en la guía…">${toc}</nav><article class="md" id="guia-art">${guiaHTML}</article></div>`;
 }
 
+// Qué configura cada campo. «Video:» = lo que dice el video; el resto es cómo lo usa la app.
+const AYUDA_CFG = {
+  perfil: 'Solo para la IA: se pega al principio de cada prompt para que adapte las explicaciones a lo que ya sabes. No cambia nada más.',
+  bloqueMin: 'Duración de cada bloque de estudio en Sesión. También sirve para calcular cuántos bloques caben en tu semana (Plan). Video: 50 min al principio; 90 solo si ya eres capaz.',
+  descansoMin: 'Descanso entre bloques: Sesión lo cuenta y te avisa al acabar. Video: 10 min tras un bloque de 50; 15 tras uno de 90.',
+  primingMin: 'Primera fase del estudio nuevo: ojear el tema (títulos, esquemas, preguntas) antes de leerlo. Video: unos 5 min de calentamiento.',
+  reconstruccionMin: 'Última fase del bloque de estudio nuevo: recorrer tu mapa y explicar cada palabra sin mirar. El video dice «unos minutos» al final de cada bloque; los 5 min son una estimación mía. Si acabas antes, pulsa «Ya terminé».',
+  ritmo: 'Caras por hora que intentas cubrir. Sesión te propone cuántas caras hacer en el bloque y te marca si vas lento; Plan lo usa para estimar cuántos bloques lleva un tema. Video: unas 5 caras/h en temas densos o al empezar; 7-10 si ya dominas la técnica.',
+  horasSemana: 'Horas que puedes estudiar a la semana (es tu realidad, no viene del video). Plan las divide entre bloque + descanso para saber cuántos bloques tienes. En Plan puedes cambiarlo para una semana concreta.',
+  bloquesPorRepaso: 'Cuántos bloques te lleva repasar un tema. Solo se usa en Plan para decirte cuántos repasos caben en la semana. El video no da cifra: pon lo que tardes tú.',
+  bloquesSimulacro: 'Cuántos bloques ocupa un simulacro (examen de práctica completo, con el formato y la duración del real). Plan lo resta de tu semana si marcas «Simulacro». Pon la duración de tu examen.',
+  umbralNaranja: 'Por debajo de este % la celda del tracker sale roja; desde este %, naranja. Video: naranja ≈ 50 %.',
+  umbralVerde: 'Desde este % la celda del tracker sale verde. Video: verde = 70 % o más.',
+  lluviaMin: 'Duración de la sesión diaria de lluvia fina (repasar tarjetas de datos). Video: 10-20 min al día.',
+  dudasMin: 'Duración de la sesión «Resolver dudas», que haces al terminar de estudiar. Video: 20-30 min.',
+  atascoMin: 'Si pulsas «Me atasqué» mientras estudias, a los X minutos suena un aviso para que anotes la duda y sigas. Video: no te atasques más de 5 min.',
+  iaMin: 'Cuenta atrás que arranca al pulsar «Copiar + temporizador IA», para no pasar demasiado rato con la IA. Video: con la IA debe ser fluido y rápido, sin pasar horas; los minutos son una estimación mía.',
+  intentoMin: 'En la sesión de Problemas, tiempo para intentar cada problema antes de mirar la solución (se puede cambiar en cada problema). Video: 10, 15 o 20 min según el tipo de problema.',
+  suenoMin: 'Horas de sueño que consideras suficientes. Se compara con el sueño que anotas en Hoy (pilar adherencia): por debajo sale naranja; 6 h o menos, rojo. Video: dormir 6 h o menos es muy contraproducente.',
+  urlApp: 'Dirección de esta app. Los prompts la usan para enlazar el método (metodo.md) y que la IA pueda leerlo. Normalmente no hay que tocarla.',
+  modoPrompt: '«Incluir datos»: el prompt lleva tus datos copiados dentro; sirve para cualquier IA. «Claude Code lee el gist»: el prompt lleva los comandos para que Claude Code lea tu gist (más corto; necesita gh instalado).',
+};
+const AYUDA_ASIG = {
+  tipoExamen: 'Cambia cómo te propone repasar la app (recuerdo en frío por apartados, preguntas cortas, test o problemas) y si te muestra las fases de desarrollo o lo de STEM.',
+  fechaExamen: 'Fecha del examen. Si no pones «Terminar temario antes de», Plan cuenta las semanas hasta aquí para calcular cuántos temas nuevos por semana necesitas.',
+  fechaTemario: 'Fecha en la que quieres tener vista todo el temario por primera vez (p. ej. para dejar las últimas semanas solo para repasar). Si la pones, Plan cuenta las semanas hasta aquí en lugar de hasta el examen. Video: «semanas que faltan para el examen o para completar el temario».',
+};
+
 // ====================== AJUSTES ======================
 export function vistaAjustes() {
   const c = db.config; const g = gistCfg();
-  const num = (k, l, extra = '') => `<label>${l}<input type="number" name="${k}" value="${c[k]}" ${extra}></label>`;
+  const num = (k, l, extra = '') => `<label><span>${l} ${q(AYUDA_CFG[k])}</span><input type="number" name="${k}" value="${c[k]}" ${extra}></label>`;
   return `<h1>Ajustes</h1>
   <section class="tarjeta">
     <h2>Base de datos en GitHub Gist</h2>
     <p class="chico">Tus datos viven en un gist <b>secreto</b> (no listado, pero accesible para quien tenga la URL). El token se guarda solo en este navegador. Crea un token clásico con <b>únicamente el permiso «gist»</b>: <a href="https://github.com/settings/tokens/new?scopes=gist&description=Sistema%20de%20estudio" target="_blank" rel="noopener">crear token</a>.</p>
     <form data-form="gist" class="pila">
-      <label>Token<input type="password" name="token" value="${esc(g.token)}" autocomplete="off" placeholder="ghp_…"></label>
-      <label>ID del gist<input name="id" value="${esc(g.id)}" placeholder="vacío = crear uno nuevo"></label>
+      <label><span>Token ${q('Llave de GitHub para guardar tus datos en tu gist. Crea un token clásico con solo el permiso «gist» (enlace de arriba). Se guarda únicamente en este navegador.')}</span><input type="password" name="token" value="${esc(g.token)}" autocomplete="off" placeholder="ghp_…"></label>
+      <label><span>ID del gist ${q('Identificador del gist donde viven tus datos. La primera vez déjalo vacío y pulsa «Crear gist nuevo». En otro dispositivo pega aquí el mismo ID.')}</span><input name="id" value="${esc(g.id)}" placeholder="vacío = crear uno nuevo"></label>
       <div class="fila"><button class="btn prim">Guardar y sincronizar</button><button type="button" class="btn" data-act="crearGist">Crear gist nuevo</button><button type="button" class="btn" data-act="probarToken">Probar token</button>${g.id ? `<a class="btn" href="https://gist.github.com/${esc(g.id)}" target="_blank" rel="noopener">Abrir gist</a>` : ''}</div>
     </form>
     <p>Estado: <b>${esc(syncInfo.estado)}</b>${syncInfo.ultimo ? ' · última sincronización ' + new Date(syncInfo.ultimo).toLocaleString() : ''}${syncInfo.error ? `<br><span class="mal">${esc(syncInfo.error)}</span>` : ''}</p>
@@ -576,14 +603,14 @@ export function vistaAjustes() {
 
   <form data-form="config" data-auto class="tarjeta pila">
     <h2>Método</h2>
-    <label>Tu perfil (contexto para la IA)<input name="perfil" value="${esc(c.perfil)}" placeholder="Opositor a Hacienda, vengo de ingeniería, no sé de leyes"></label>
+    <label><span>Tu perfil ${q(AYUDA_CFG.perfil)}</span><input name="perfil" value="${esc(c.perfil)}" placeholder="Opositor a Hacienda, vengo de ingeniería, no sé de leyes"></label>
     <div class="fila">${num('bloqueMin', 'Bloque (min)', 'min=20 max=120')}${num('descansoMin', 'Descanso (min)', 'min=5 max=30')}${num('primingMin', 'Priming (min)', 'min=0 max=15')}${num('reconstruccionMin', 'Reconstrucción (min)', 'min=0 max=15')}</div>
     <div class="fila">${num('ritmo', 'Ritmo objetivo (caras/h)', 'min=1 max=20 step=0.5')}${num('horasSemana', 'Horas de estudio / semana', 'min=1 max=80')}${num('bloquesPorRepaso', 'Bloques por repaso', 'min=0.5 max=4 step=0.5')}${num('bloquesSimulacro', 'Bloques por simulacro', 'min=1 max=10')}</div>
     <div class="fila">${num('umbralNaranja', 'Naranja desde (%)', 'min=0 max=100')}${num('umbralVerde', 'Verde desde (%)', 'min=0 max=100')}</div>
     <div class="fila">${num('lluviaMin', 'Lluvia fina (min/día)', 'min=5 max=40')}${num('dudasMin', 'Resolver dudas (min)', 'min=10 max=45')}${num('atascoMin', 'Atasco máximo (min)', 'min=1 max=15')}</div>
     <div class="fila">${num('iaMin', 'Temporizador IA (min)', 'min=1 max=60')}${num('intentoMin', 'Límite por problema (min)', 'min=1 max=60')}${num('suenoMin', 'Sueño objetivo (h)', 'min=5 max=10 step=0.5')}</div>
-    <label>URL pública de la app (para enlazar metodo.md en los prompts)<input name="urlApp" value="${esc(c.urlApp || (location.protocol.startsWith('http') ? location.origin + location.pathname : ''))}"></label>
-    <label>Modo de prompt por defecto<select name="modoPrompt">${opciones({ datos: 'Incluir datos en el texto', gist: 'Claude Code lee el gist' }, c.modoPrompt)}</select></label>
+    <label><span>URL de la app ${q(AYUDA_CFG.urlApp)}</span><input name="urlApp" value="${esc(c.urlApp || (location.protocol.startsWith('http') ? location.origin + location.pathname : ''))}"></label>
+    <label><span>Modo de prompt por defecto ${q(AYUDA_CFG.modoPrompt)}</span><select name="modoPrompt">${opciones({ datos: 'Incluir datos en el texto', gist: 'Claude Code lee el gist' }, c.modoPrompt)}</select></label>
     <button type="button" class="btn texto" data-act="configDefecto">Restaurar valores por defecto</button>
   </form>
 

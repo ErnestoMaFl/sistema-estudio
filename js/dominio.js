@@ -108,7 +108,7 @@ export function candidatosRepaso(asigId) {
     const menos = 1 - e.nRep / maxRep;
     const score = round(Math.min(teoria, 3) * 1.0 + (peor / 100) * 1.5 + menos * 0.8, 2);
     const razones = [];
-    if (teoria >= 1) razones.push(teoria >= 2 ? `vencido hace ${e.dias - e.intervalo} d` : 'toca por intervalo');
+    if (teoria >= 1) razones.push(`${e.dias} d sin repasar`);
     if (e.ultimoPct != null && e.ultimoPct < db.config.umbralVerde) razones.push(`último ${e.ultimoPct}%`);
     if (menos > 0.5) razones.push(`${e.nRep} repaso${e.nRep === 1 ? '' : 's'}`);
     return { t, e, teoria: round(teoria, 2), peor, menos: round(menos, 2), score, razones };

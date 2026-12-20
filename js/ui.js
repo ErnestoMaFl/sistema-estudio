@@ -67,6 +67,10 @@ export const opciones = (obj, sel, vacio) => (vacio != null ? `<option value="">
 export const respuestaIA = (d) => (d.respuestaIA ? `<details class="resp-ia"><summary>Ver respuesta de la IA (léela, ciérrala y explícala con tus palabras)</summary><div class="resp">${esc(d.respuestaIA)}</div></details>` : '');
 export const chipIA = (d) => (d.respuestaIA ? ' <span class="chip azul">IA respondió</span>' : '');
 
+// Botón «?» junto a un campo: despliega debajo qué configura ese campo.
+export const q = (txt) => `<button type="button" class="q" data-act="verQ" aria-label="¿Qué es esto?" aria-expanded="false">?</button><small class="expl" hidden>${esc(txt)}</small>`;
+registrar({ verQ(el) { const x = el.nextElementSibling; x.hidden = !x.hidden; el.setAttribute('aria-expanded', String(!x.hidden)); } });
+
 export const ayuda = (ancla, txt = '¿Cómo funciona?') => `<a class="ayuda" href="#/guia/${ancla}" title="Ver en la guía">ⓘ ${esc(txt)}</a>`;
 
 // Sonido + vibración + notificación al terminar una fase.
