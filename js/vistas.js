@@ -543,6 +543,7 @@ export function generarPromptActual() {
 }
 
 // ====================== GUÍA ======================
+const URL_VIDEO = 'https://www.youtube.com/watch?v=Kw01Wvaf1Zs';
 let guiaHTML = null;
 export function vistaGuia(ancla) {
   if (guiaHTML == null) {
@@ -552,7 +553,12 @@ export function vistaGuia(ancla) {
   setTimeout(() => { if (ancla) document.getElementById('g-' + ancla)?.scrollIntoView({ block: 'start' }); }, 0);
   const tmp = document.createElement('div'); tmp.innerHTML = guiaHTML;
   const toc = [...tmp.querySelectorAll('h2[id],h3[id]')].map((h) => `<a class="toc-${h.tagName.toLowerCase()}" href="#/guia/${h.id.slice(2)}">${h.textContent}</a>`).join('');
-  return `<div class="guia"><nav class="toc"><input type="search" id="buscar-guia" placeholder="Buscar en la guía…">${toc}</nav><article class="md" id="guia-art">${guiaHTML}</article></div>`;
+  const tr = db.config.transcripcion;
+  const fuente = `<div class="fila fuente"><a class="btn" href="${URL_VIDEO}" target="_blank" rel="noopener">▶ Ver el video</a>
+    <button class="btn" data-act="${tr ? 'copiarTranscripcion' : 'editarTranscripcion'}">${tr ? 'Copiar transcripción' : 'Pegar transcripción'}</button>
+    ${tr ? '<button class="btn texto" data-act="editarTranscripcion">Cambiar</button>' : ''}
+    ${q('La transcripción no viaja con la app (el repositorio es público): la pegas una vez y se guarda con tus datos (en tu gist secreto si lo tienes configurado). Así puedes copiarla entera para dársela a una IA.')}</div>`;
+  return `${fuente}<div class="guia"><nav class="toc"><input type="search" id="buscar-guia" placeholder="Buscar en la guía…">${toc}</nav><article class="md" id="guia-art">${guiaHTML}</article></div>`;
 }
 
 // Qué configura cada campo. «Video:» = lo que dice el video; el resto es cómo lo usa la app.
@@ -654,6 +660,11 @@ registrar({
   copiarPrompt(el) { const t = document.getElementById('prompt-salida')?.value || ''; copiarConAviso(t, 'Prompt copiado. Pégalo en la IA.'); if (el.dataset.timer) window.timerIA(db.config.iaMin); },
   copiarTexto(el) { copiarConAviso(el.dataset.t); },
   copiarResumen() { copiarConAviso(resumenMarkdown()); },
+  copiarTranscripcion() { copiarConAviso(db.config.transcripcion, 'Transcripción del video copiada.'); },
+  editarTranscripcion() {
+    modal(`<h2>Transcripción del video</h2><p class="chico">Pega la transcripción completa (de YouTube: «Mostrar transcripción»). Se guarda con tus datos, no en la app pública.</p>
+      <form data-form="transcripcion" class="pila"><textarea name="texto" rows="14" class="mono">${esc(db.config.transcripcion || '')}</textarea><button class="btn prim">Guardar</button></form>`);
+  },
   copiarTracker() { copiarConAviso(resumenMarkdown({ corto: true }), 'Tracker copiado: compártelo con tu compañero de estudio.'); },
   descargarJSON() { descargar(`estudio-${hoy()}.json`, JSON.stringify(db.snapshot(), null, 1)); },
   async crearGist() {
@@ -704,6 +715,7 @@ registrarForm({
     const check = {}; for (const k of Object.keys(o)) if (k.startsWith('ck_')) check[k.slice(3)] = o[k];
     db.put('semanas', { ...prev, id: o.id, nuevos: o.nuevos || [], repasos: o.repasos || [], simulacro: o.simulacro, bloquesDisponibles: o.bloquesDisponibles, nota: o.nota, check });
   },
+  transcripcion(o) { db.setConfig({ transcripcion: o.texto }); cerrarModal(); toast(o.texto ? 'Transcripción guardada.' : 'Transcripción borrada.', { tipo: 'ok' }); },
   config(o) {
     db.setConfig(o);
   },

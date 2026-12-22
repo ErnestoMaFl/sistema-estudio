@@ -245,3 +245,4 @@ label > span:has(> .q) { display: flex; align-items: center; gap: .35rem; flex-w
 .q[aria-expanded="true"] { background: var(--prim); color: var(--prim-t); border-color: var(--prim); }
 .expl { flex-basis: 100%; contain: inline-size; color: var(--tinta); background: var(--gris-s); border-radius: 6px; padding: .4rem .55rem; font-size: .85rem; line-height: 1.35; }
 label:has(> span > .expl:not([hidden])) { flex: 1 1 100%; }
+.fuente { margin: 0 0 .8rem; align-items: center; }
