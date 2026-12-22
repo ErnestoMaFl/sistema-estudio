@@ -1,6 +1,6 @@
 // Biblioteca de prompts: la app prepara el contexto, tú lo pegas en Claude / Claude Code / Gemini / NotebookLM.
 import { db, gistCfg, ARCH, semanaId } from './core.js';
-import { tema, asignatura, nombreTemaLargo, estadoTema, candidatosRepaso, numerosPlan, capacidadSemana, semana, resumenMarkdown, erroresActivos, CAT_DUDA, TIPO_FALLO, TIPOS_EXAMEN, FASES_DES } from './dominio.js';
+import { tema, asignatura, nombreTemaLargo, estadoTema, temasIntercalables, problemasDeTema, candidatosRepaso, numerosPlan, capacidadSemana, semana, resumenMarkdown, erroresActivos, CAT_DUDA, TIPO_FALLO, TIPOS_EXAMEN, FASES_DES } from './dominio.js';
 
 export const IMPORT_SPEC = `Si procede, termina con UN solo bloque \`\`\`json que yo pegaré en mi app (IA → Importar), con este formato (incluye solo las claves que uses y usa los ids que aparecen como [id:...]):
 {"tipo":"estudio-import",
@@ -101,6 +101,17 @@ export const PROMPTS = [
     gen: (ctx) => `Tema: ${nomT(ctx)}.\nGenera ${ctx.n || 5} variaciones de estos problemas que cambien el planteamiento (no solo los números): una más fácil, varias del mismo nivel y una que combine con otro concepto del temario (práctica intercalada). Pon las soluciones al final, separadas, para no verlas antes de intentarlo.\n\n${ctx.base || '…'}`,
   },
   {
+    id: 'intercalado', grupo: 'STEM', titulo: 'Problema intercalado (combina varios temas)', para: 'Claude / Gemini',
+    cuando: 'Cuando ya llevas varios temas: un problema que obligue a usar conceptos de varios a la vez. En Sesión los temas se sortean.',
+    tema: true,
+    gen: (ctx) => {
+      const elegidos = (ctx.temas || []).length > 1;
+      const ids = elegidos ? ctx.temas : temasIntercalables(ctx.temaId).map((x) => x.id);
+      const asig = asignatura(tema(ids[0])?.asignaturaId)?.nombre;
+      return `${perfil()}\nEstoy practicando problemas${asig ? ' de ' + asig : ''} con práctica intercalada. ${elegidos ? 'Temas a combinar' : 'Temas que ya estudié'}:\n${ids.map((id) => `- ${nombreTemaLargo(tema(id))} [id:${id}]`).join('\n') || '(aún no hay temas estudiados)'}\n\n${elegidos ? 'Genera UN problema de nivel examen que obligue a usar conceptos de TODOS estos temas' : 'Elige 2 o 3 de estos temas y genera UN problema de nivel examen que obligue a usar conceptos de todos ellos'}, integrados en el mismo planteamiento (no un apartado por tema pegados uno tras otro). En el enunciado no digas qué tema, fórmula o método usar: reconocerlo es parte del ejercicio.\n\nDame primero solo el enunciado y los datos. Después, tras varias líneas en blanco y bajo el título «SOLUCIÓN (no mirar hasta intentarlo)», la solución paso a paso indicando en cada paso qué concepto de qué tema interviene.`;
+    },
+  },
+  {
     id: 'estructura', grupo: 'Desarrollo', titulo: 'Extraer la estructura (índice) del tema', para: 'Claude / NotebookLM',
     cuando: 'Exámenes de desarrollo: la estructura es el objeto central de la primera sesión.',
     tema: true,
@@ -148,7 +159,7 @@ export const PROMPTS = [
     tema: true,
     gen: (ctx) => {
       const errs = erroresActivos(ctx.temaId || undefined);
-      const probs = db.where('problemas', (p) => !ctx.temaId || p.temaId === ctx.temaId);
+      const probs = problemasDeTema(ctx.temaId);
       return `${metodo()}\n${perfil()}\nAnaliza mis errores ${ctx.temaId ? 'del tema ' + nomT(ctx) : 'de todo el temario'}:\n${errs.map((x) => `- [${TIPO_FALLO[x.tipo] || '?'} · ${x.veces || 1}× · ${nombreTemaLargo(tema(x.temaId))}] ${x.texto}${x.correccion ? ' → ' + x.correccion : ''}`).join('\n') || '(sin errores activos)'}\n${probs.length ? `\nProblemas intentados: ${probs.length}; resueltos sin ayuda: ${probs.filter((p) => p.resultado === 'resuelto').length}.` : ''}\n\nDime: patrones (qué tipo de fallo domina y en qué áreas), la causa probable, y un plan de corrección activa concreto para esta semana (qué estudiar de forma activa, qué practicar, cuántas veces). Máximo 12 líneas.`;
     },
   },

@@ -59,6 +59,7 @@ export const CONFIG_DEF = {
   nombre: '',
   perfil: '', // contexto del estudiante para los prompts de IA
   bloqueMin: 50, descansoMin: 10, primingMin: 5, reconstruccionMin: 5,
+  recorridoCaras: 3, // mini pausa de recorrido con el mapa cada X caras (0 = no sugerir)
   ritmo: 5, // caras por hora objetivo
   horasSemana: 20,
   bloquesPorRepaso: 1,

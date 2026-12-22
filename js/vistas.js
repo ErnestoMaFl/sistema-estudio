@@ -1,6 +1,6 @@
 // Vistas: Hoy, Temario, Tema, Tracker, Plan, Dudas, Errores, Datos, Analítica, IA, Guía y Ajustes.
 import { db, esc, hoy, fLarga, fCorta, sumaDias, semanaId, lunes, diasEntre, round, sum, avg, nombreDia, syncInfo, gistCfg, setGistCfg, crearGist, sincronizar, probarToken, syncActivo, vaciarInbox, descargar, ARCH, CONFIG_DEF, lote, parseF, fechaISO } from './core.js';
-import { TIPOS_EXAMEN, MODOS_REPASO, CAT_DUDA, TIPO_FALLO, CAUSAS, FASES_DES, color, etiquetaColor, asignatura, tema, nombreTema, nombreTemaLargo, tipoExamenTema, temasOrdenados, estadoTema, candidatosRepaso, numerosPlan, capacidadSemana, semana, tarjetasPendientes, erroresActivos, erroresPorRevisarSemana, revisarError, revisionErroresHecha, pilares, resumenMarkdown, fechaRel } from './dominio.js';
+import { TIPOS_EXAMEN, MODOS_REPASO, CAT_DUDA, TIPO_FALLO, CAUSAS, FASES_DES, color, etiquetaColor, asignatura, tema, nombreTema, nombreTemaLargo, tipoExamenTema, temasOrdenados, estadoTema, problemasDeTema, candidatosRepaso, numerosPlan, capacidadSemana, semana, tarjetasPendientes, erroresActivos, erroresPorRevisarSemana, revisarError, revisionErroresHecha, pilares, resumenMarkdown, fechaRel } from './dominio.js';
 import { registrar, registrarForm, toast, modal, cerrarModal, preguntar, copiarConAviso, opciones, ayuda, md, leerForm, respuestaIA, chipIA, q } from './ui.js';
 import { PROMPTS, GRUPOS, promptPorId, extraerJSON, resumenImport, aplicarImport } from './prompts.js';
 import { sesionActiva, iniciar, revisor, revisorEstado } from './sesion.js';
@@ -160,7 +160,7 @@ export function vistaTema(id) {
   const errs = db.where('errores', (x) => x.temaId === id);
   const datos = db.where('datos', (d) => d.temaId === id);
   const tarj = db.where('tarjetas', (k) => k.temaId === id);
-  const probs = db.where('problemas', (p) => p.temaId === id);
+  const probs = problemasDeTema(id);
   const causas = t.causas || [];
   return `<p class="miga"><a href="#/temario">${esc(a?.nombre || 'Temario')}</a> ›</p>
   <h1>${esc(t.titulo)}</h1>
@@ -384,7 +384,7 @@ function listaErrores(xs) {
 }
 function tablaProblemas(ps) {
   if (!ps.length) return vacio('Sin intentos registrados.');
-  return `<div class="tabla-scroll"><table class="tabla compacta"><thead><tr><th>Fecha</th><th>Problema</th><th>Resultado</th><th>Fallo</th><th>Min</th><th>Aprendizaje</th></tr></thead><tbody>${ps.sort((a, b) => b.fecha.localeCompare(a.fecha)).map((p) => `<tr><td>${fCorta(p.fecha)}</td><td>${esc(p.ref || '')}${p.variacion ? ' <small>(var.)</small>' : ''}</td><td><span class="chip ${p.resultado === 'resuelto' ? 'verde' : p.resultado === 'parcial' ? 'naranja' : 'rojo'}">${p.resultado}</span></td><td>${esc(TIPO_FALLO[p.tipoFallo] || '')}</td><td>${p.minutos || ''}</td><td>${esc(p.notas || p.primerPaso || '')}</td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="tabla-scroll"><table class="tabla compacta"><thead><tr><th>Fecha</th><th>Problema</th><th>Resultado</th><th>Fallo</th><th>Min</th><th>Aprendizaje</th></tr></thead><tbody>${ps.sort((a, b) => b.fecha.localeCompare(a.fecha)).map((p) => `<tr><td>${fCorta(p.fecha)}</td><td>${esc(p.ref || '')}${p.variacion ? ' <small>(var.)</small>' : ''}${p.temas ? ` <small title="${esc(p.temas.map((x) => nombreTema(tema(x))).join(' + '))}">(intercalado · ${p.temas.length} temas)</small>` : ''}</td><td><span class="chip ${p.resultado === 'resuelto' ? 'verde' : p.resultado === 'parcial' ? 'naranja' : 'rojo'}">${p.resultado}</span></td><td>${esc(TIPO_FALLO[p.tipoFallo] || '')}</td><td>${p.minutos || ''}</td><td>${esc(p.notas || p.primerPaso || '')}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 export function vistaErrores() {
@@ -393,7 +393,7 @@ export function vistaErrores() {
   const activos = todos.filter((x) => x.estado !== 'superado');
   const porRev = erroresPorRevisarSemana().length;
   const porTipo = Object.keys(TIPO_FALLO).map((k) => ({ l: TIPO_FALLO[k], v: activos.filter((x) => x.tipo === k).length })).filter((x) => x.v);
-  const probs = db.where('problemas', (p) => !tid || p.temaId === tid);
+  const probs = problemasDeTema(tid);
   const grupos = {};
   for (const x of (tab === 'superados' ? todos.filter((x) => x.estado === 'superado') : activos)) (grupos[x.temaId || ''] ||= []).push(x);
   return `<h1>Documento de errores ${ayuda('subir-nota', 'Cómo subir nota')}</h1>
@@ -562,6 +562,7 @@ const AYUDA_CFG = {
   descansoMin: 'Descanso entre bloques: Sesión lo cuenta y te avisa al acabar. Video: 10 min tras un bloque de 50; 15 tras uno de 90.',
   primingMin: 'Primera fase del estudio nuevo: ojear el tema (títulos, esquemas, preguntas) antes de leerlo. Video: unos 5 min de calentamiento.',
   reconstruccionMin: 'Última fase del bloque de estudio nuevo: recorrer tu mapa y explicar cada palabra sin mirar. El video dice «unos minutos» al final de cada bloque; los 5 min son una estimación mía. Si acabas antes, pulsa «Ya terminé».',
+  recorridoCaras: 'Durante el estudio nuevo, cada X caras la app te sugiere una mini pausa: mirar solo tu mapa y explicar en voz alta lo que llevas, sin mirar el libro. Cuenta las caras que marcas con «+1 cara»; si no las marcas, las estima con tu ritmo y el tiempo que llevas. 0 = no sugerir. Video: «cuando llevemos varias páginas» haz una mini pausa para recordar lo estudiado apoyándote en el mapa (lo dice para temas de desarrollo de 6-10 páginas). No da número: las 3 caras son una estimación mía.',
   ritmo: 'Caras por hora que intentas cubrir. Sesión te propone cuántas caras hacer en el bloque y te marca si vas lento; Plan lo usa para estimar cuántos bloques lleva un tema. Video: unas 5 caras/h en temas densos o al empezar; 7-10 si ya dominas la técnica.',
   horasSemana: 'Horas que puedes estudiar a la semana (es tu realidad, no viene del video). Plan las divide entre bloque + descanso para saber cuántos bloques tienes. En Plan puedes cambiarlo para una semana concreta.',
   bloquesPorRepaso: 'Cuántos bloques te lleva repasar un tema. Solo se usa en Plan para decirte cuántos repasos caben en la semana. El video no da cifra: pon lo que tardes tú.',
@@ -604,7 +605,7 @@ export function vistaAjustes() {
   <form data-form="config" data-auto class="tarjeta pila">
     <h2>Método</h2>
     <label><span>Tu perfil ${q(AYUDA_CFG.perfil)}</span><input name="perfil" value="${esc(c.perfil)}" placeholder="Opositor a Hacienda, vengo de ingeniería, no sé de leyes"></label>
-    <div class="fila">${num('bloqueMin', 'Bloque (min)', 'min=20 max=120')}${num('descansoMin', 'Descanso (min)', 'min=5 max=30')}${num('primingMin', 'Priming (min)', 'min=0 max=15')}${num('reconstruccionMin', 'Reconstrucción (min)', 'min=0 max=15')}</div>
+    <div class="fila">${num('bloqueMin', 'Bloque (min)', 'min=20 max=120')}${num('descansoMin', 'Descanso (min)', 'min=5 max=30')}${num('primingMin', 'Priming (min)', 'min=0 max=15')}${num('reconstruccionMin', 'Reconstrucción (min)', 'min=0 max=15')}${num('recorridoCaras', 'Recorrido cada (caras)', 'min=0 max=20')}</div>
     <div class="fila">${num('ritmo', 'Ritmo objetivo (caras/h)', 'min=1 max=20 step=0.5')}${num('horasSemana', 'Horas de estudio / semana', 'min=1 max=80')}${num('bloquesPorRepaso', 'Bloques por repaso', 'min=0.5 max=4 step=0.5')}${num('bloquesSimulacro', 'Bloques por simulacro', 'min=1 max=10')}</div>
     <div class="fila">${num('umbralNaranja', 'Naranja desde (%)', 'min=0 max=100')}${num('umbralVerde', 'Verde desde (%)', 'min=0 max=100')}</div>
     <div class="fila">${num('lluviaMin', 'Lluvia fina (min/día)', 'min=5 max=40')}${num('dudasMin', 'Resolver dudas (min)', 'min=10 max=45')}${num('atascoMin', 'Atasco máximo (min)', 'min=1 max=15')}</div>

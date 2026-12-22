@@ -1,7 +1,7 @@
 // Sesión guiada: fases cronometradas según el tipo de bloque, capturas rápidas y cierre que alimenta el tracker.
 import { db, ls, esc, hoy, mmss, round, clamp, sum, $ } from './core.js';
-import { tema, asignatura, nombreTemaLargo, temasOrdenados, estadoTema, candidatosRepaso, semana, tipoExamenTema, tarjetasPendientes, calificarTarjeta, erroresPorRevisarSemana, revisarError, MODOS_REPASO, TIPO_FALLO, CAT_DUDA, DESCANSOS, FASES_DES, color } from './dominio.js';
-import { registrar, registrarForm, toast, avisar, mantenerPantalla, pedirPermisoNotif, opciones, ayuda, leerForm, copiarConAviso, respuestaIA, chipIA } from './ui.js';
+import { tema, asignatura, nombreTema, nombreTemaLargo, temasOrdenados, temasIntercalables, estadoTema, candidatosRepaso, semana, tipoExamenTema, tarjetasPendientes, calificarTarjeta, erroresPorRevisarSemana, revisarError, MODOS_REPASO, TIPO_FALLO, CAT_DUDA, DESCANSOS, FASES_DES, color } from './dominio.js';
+import { registrar, registrarForm, toast, avisar, mantenerPantalla, pedirPermisoNotif, opciones, ayuda, leerForm, copiarConAviso, respuestaIA, chipIA, q } from './ui.js';
 import { promptPorId } from './prompts.js';
 
 const K = 'se.sesion';
@@ -45,6 +45,9 @@ const ahora = () => Date.now();
 const fase = () => S?.fases[S.i];
 const transcurrido = () => (S ? (S.pausa ? S.pausa : ahora()) - S.t0 - (S.pausado || 0) : 0);
 const restante = () => fase().min * 60000 - transcurrido();
+const minPorCara = () => (S.objetivo?.paginas ? fase().min / S.objetivo.paginas : 60 / db.config.ritmo);
+// Sesiones guardadas antes de existir el recorrido no traen el campo.
+const R = () => (S.recorrido ||= { caras: 0, ms: 0, n: 0, avisado: false });
 
 export function iniciar(tipo, opts = {}) {
   const c = db.config;
@@ -56,6 +59,7 @@ export function iniciar(tipo, opts = {}) {
     paginas: 0, ultimaPagina: ahora(), check: {}, capt: { dudas: 0, datos: 0, errores: 0, problemas: 0 },
     items: [], aciertos: null, total: null, debiles: '', durFases: {}, problemas: [], intento: null, atasco: null,
     tarjIdx: 0, tarjVer: false, errIdx: 0, errVer: false,
+    recorrido: { caras: 0, ms: 0, n: 0, avisado: false }, inter: null,
   };
   if (tipo === 'repaso' && t) S.items = itemsRepaso(t, modo);
   guardar(); pedirPermisoNotif(); mantenerPantalla(true);
@@ -123,7 +127,7 @@ function actualizar() {
   for (const el of document.querySelectorAll('[data-tick="restante"]')) { el.textContent = txt; el.classList.toggle('extra', r < 0 && f.min > 0); }
   const pr = f.min > 0 ? clamp(transcurrido() / (f.min * 60000), 0, 1) : 1;
   for (const el of document.querySelectorAll('[data-tick="barra"]')) el.style.width = pr * 100 + '%';
-  if (f.k === 'estudio') pintarRitmo();
+  if (f.k === 'estudio') { pintarRitmo(); pintarRecorrido(); }
   if (S.intento) { const el = $('[data-tick="intento"]'); if (el) el.textContent = mmss((S.intento.lim || db.config.intentoMin) * 60000 - (ahora() - S.intento.t)); }
   if (S.atasco) { const el = $('[data-tick="atasco"]'); if (el) el.textContent = mmss(db.config.atascoMin * 60000 - (ahora() - S.atasco)); }
   pintarMini();
@@ -131,12 +135,31 @@ function actualizar() {
 
 function pintarRitmo() {
   const el = $('#ritmo'); if (!el) return;
-  const obj = S.objetivo?.paginas || 0; const f = fase();
-  const minPorCara = obj ? (f.min / obj) : 60 / db.config.ritmo;
-  const esperadas = obj ? Math.min(obj, (transcurrido() / 60000) / minPorCara) : null;
+  const obj = S.objetivo?.paginas || 0; const mpc = minPorCara();
+  const esperadas = obj ? Math.min(obj, (transcurrido() / 60000) / mpc) : null;
   const enCara = (ahora() - S.ultimaPagina) / 60000;
-  const tarde = enCara > minPorCara;
-  el.innerHTML = `<div class="ritmo-fila"><span>Objetivo: <b>${round(minPorCara, 1)} min/cara</b></span><span class="${tarde ? 'mal' : ''}">En esta cara: <b>${mmss(enCara * 60000)}</b></span>${esperadas != null ? `<span>Deberías ir por: <b>${round(esperadas, 1)}</b></span>` : ''}</div>${tarde ? '<p class="mal chico">Vas lento en esta cara: filtra lo secundario, elige tu batalla y avanza.</p>' : ''}`;
+  const tarde = enCara > mpc;
+  el.innerHTML = `<div class="ritmo-fila"><span>Objetivo: <b>${round(mpc, 1)} min/cara</b></span><span class="${tarde ? 'mal' : ''}">En esta cara: <b>${mmss(enCara * 60000)}</b></span>${esperadas != null ? `<span>Deberías ir por: <b>${round(esperadas, 1)}</b></span>` : ''}</div>${tarde ? '<p class="mal chico">Vas lento en esta cara: filtra lo secundario, elige tu batalla y avanza.</p>' : ''}`;
+}
+
+// Mini pausa de recorrido cada X caras desde la última. Si no marcas caras, se estiman con el ritmo y el tiempo.
+function tocaRecorrido() {
+  const n = db.config.recorridoCaras;
+  if (!n || S.tipo !== 'nuevo' || fase().k !== 'estudio') return null;
+  const r = R();
+  const contadas = S.paginas - r.caras;
+  const llevas = contadas > 0 ? contadas : Math.floor((transcurrido() - r.ms) / 60000 / minPorCara());
+  return llevas >= n ? { llevas, estimado: contadas <= 0 } : null;
+}
+
+function pintarRecorrido() {
+  const el = $('#recorrido'); if (!el) return;
+  const x = tocaRecorrido(); const k = x ? `${x.llevas}-${x.estimado}` : '';
+  if (el.dataset.k === k) return; // solo se repinta si cambia, para no perder clics
+  el.dataset.k = k; el.hidden = !x;
+  el.innerHTML = x ? `<p><b>Llevas ${x.estimado ? '~' : ''}${x.llevas} caras desde el último recorrido</b>${x.estimado ? ' (estimado por tiempo; marca «+1 cara» para afinarlo)' : ''}. Mini pausa: mira solo tu mapa y explica en voz alta lo que llevas, sin mirar el libro. ${ayuda('mapa')}</p>
+    <div class="fila"><button class="btn prim" data-act="recorridoHecho">Hecho</button><button class="btn texto" data-act="recorridoLuego">Ahora no</button></div>` : '';
+  if (x && !R().avisado) { R().avisado = true; guardar(); avisar('Mini pausa de recorrido', `Llevas ${x.llevas} caras: recorre tu mapa sin mirar.`); }
 }
 
 function pintarMini() {
@@ -248,6 +271,7 @@ function panel(k, t) {
         <button class="btn prim grande" data-act="pag" data-d="1" aria-label="Sumar cara">+1 cara</button>
       </div>
       <div id="ritmo"></div>
+      <div id="recorrido" class="nota" hidden></div>
       </div>
       <div class="tarjeta">
       <h3>Lectura + autoexplicación + mapa ${ayuda('autoexplicacion')}</h3>
@@ -285,7 +309,7 @@ function panel(k, t) {
       ${check('c1', 'Estudié de forma activa las áreas débiles')}
       ${capturas(t)}</div>`;
     }
-    case 'intento': return panelProblemas(t);
+    case 'intento': return panelProblemas();
     case 'resolucion': {
       const ds = db.where('dudas', (d) => d.estado !== 'resuelta').sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
       return `<div class="tarjeta">
@@ -342,28 +366,55 @@ function panelFrio(t) {
   }
   const p = pctRepaso();
   return `<div class="tarjeta"><h3>Recuerdo activo en frío ${ayuda('repasos')}</h3><p>${instr}</p>${cuerpo}
-    <p>Resultado provisional: <b class="chip ${color(p)}">${p != null ? p + '%' : '—'}</b></p>${capturas(t)}</div>`;
+    <p>Resultado provisional: <b class="chip ${color(p)}">${p != null ? p + '%' : '—'}</b></p>${capturas(t)}
+    ${m === 'stem' ? bloqueIntercalado() + zonaIntento(false) : ''}</div>`;
 }
 
-function panelProblemas(t) {
-  const lim = S.intento?.lim || db.config.intentoMin;
+function panelProblemas() {
   return `<div class="tarjeta">
     <h3>Fracaso productivo ${ayuda('stem')}</h3>
-    <ul class="lista"><li>Usa los ejemplos del profesor para entender «de qué va el juego».</li><li><b>Regla de oro:</b> intenta antes de mirar la solución. Puedes usar teoría y formulario permitido.</li><li>Si no sale: etiqueta el fallo y explica tu primer paso; luego pide guía a la IA.</li><li>Varios temas estudiados → intercala problemas de distintos temas.</li></ul>
-    ${S.intento ? `<div class="intento"><div>Intento en curso: <b data-tick="intento"></b></div>
+    <ul class="lista"><li>Usa los ejemplos del profesor para entender «de qué va el juego».</li><li><b>Regla de oro:</b> intenta antes de mirar la solución. Puedes usar teoría y formulario permitido.</li><li>Si no sale: etiqueta el fallo y explica tu primer paso; luego pide guía a la IA.</li></ul>
+    ${bloqueIntercalado()}
+    ${zonaIntento(true)}
+    <p><a href="#/ia/variaciones/${S.temaId || ''}">Generar variaciones de problemas</a></p>
+  </div>`;
+}
+
+const AYUDA_INTER = 'Un problema que obliga a combinar conceptos de varios temas ya estudiados, en vez de practicar cada tema aislado. La app sortea el tema de esta sesión + 2 temas estudiados de la misma asignatura (marca o desmarca los que quieras) y te prepara el prompt para que la IA genere el problema con la solución aparte. El intento se guarda en todos los temas combinados y el error, en el tema donde fallaste. Video: «cuando llevemos varios temas, intentaremos intercalar» problemas de distintos temas; no da frecuencia ni número de temas: los 3 temas del sorteo son una estimación mía.';
+
+function bloqueIntercalado() {
+  if (S.intento) return '';
+  const cands = temasIntercalables(S.temaId);
+  const cab = `<h4>Problema intercalado ${q(AYUDA_INTER)}</h4>`;
+  if (!cands.some((x) => x.id !== S.temaId)) return `<div class="intercalado">${cab}<p class="chico">Cuando tengas otro tema estudiado de esta asignatura podrás combinarlos aquí.</p></div>`;
+  if (!S.inter) return `<div class="intercalado">${cab}
+    ${!S.problemas.length ? `<p class="nota">Llevas ${cands.length} temas estudiados de esta asignatura: puedes empezar con un problema que combine varios.</p>` : ''}
+    <button class="btn" data-act="sortearInter">🎲 Sortear temas</button></div>`;
+  return `<div class="intercalado">${cab}
+    <p class="chico">Temas a combinar (al menos 2):</p>
+    ${cands.map((x) => `<label class="check"><input type="checkbox" data-act="interTema" data-id="${x.id}" ${S.inter.temas.includes(x.id) ? 'checked' : ''}> ${esc(nombreTema(x))}${x.id === S.temaId ? ' <small>(esta sesión)</small>' : ''}</label>`).join('')}
+    <div class="fila"><button class="btn" data-act="sortearInter">🎲 Sortear otra vez</button><button class="btn" data-act="copiarIntercalado">Copiar prompt para la IA</button><button class="btn prim" data-act="empezarIntento" data-inter="1">Empezar intento intercalado</button></div>
+    <p class="chico">Pega el prompt en la IA, lee solo el enunciado e inténtalo con tiempo límite antes de mirar la solución.</p></div>`;
+}
+
+// Intento en curso + lista de la sesión. `normal` muestra también el arranque de un intento de un solo tema.
+function zonaIntento(normal) {
+  const lim = S.intento?.lim || db.config.intentoMin;
+  const ts = S.intento?.temas;
+  const lista = S.problemas.length ? `<h4>En esta sesión</h4><ul class="lista">${S.problemas.map((p) => `<li><span class="chip ${p.resultado === 'resuelto' ? 'verde' : p.resultado === 'parcial' ? 'naranja' : 'rojo'}">${p.resultado}</span> ${esc(p.ref || 'problema')}${p.temas ? ' <small>(intercalado)</small>' : ''} · ${p.minutos} min${p.tipoFallo ? ' · ' + TIPO_FALLO[p.tipoFallo] : ''}</li>`).join('')}</ul>` : '';
+  if (!S.intento) return (normal ? `<div class="fila"><input id="ref-prob" placeholder="Referencia del problema (opcional)"><label>Límite (min)<input id="lim-prob" type="number" value="${lim}" min="1" style="width:5em"></label><button class="btn prim" data-act="empezarIntento">Empezar intento</button></div>` : '') + lista;
+  return `<div class="intento"><div>Intento en curso: <b data-tick="intento"></b></div>
+      ${ts ? `<p class="chico">Intercalado: ${ts.map((id) => esc(nombreTema(tema(id)))).join(' + ')}</p>` : ''}
       <form data-form="registrarProblema" class="pila">
         <label>Problema (referencia)<input name="ref" value="${esc(S.intento.ref || '')}" placeholder="Hoja 3 · ej. 5"></label>
         <fieldset class="fila"><legend>Resultado</legend>${['resuelto', 'parcial', 'no'].map((r) => `<label class="radio"><input type="radio" name="resultado" value="${r}" ${r === 'resuelto' ? 'checked' : ''}> ${r === 'no' ? 'no salió' : r}</label>`).join('')}</fieldset>
         <label>Tipo de fallo (si no salió del todo)<select name="tipoFallo">${opciones({ comprension: TIPO_FALLO.comprension, formula: TIPO_FALLO.formula, planteamiento: TIPO_FALLO.planteamiento, calculo: TIPO_FALLO.calculo }, '', '—')}</select></label>
+        ${ts ? `<label><span>Tema donde estuvo el fallo ${q('El error se apunta en el documento de errores de este tema, para que guíe sus repasos. Si fallaste al combinarlos, elige el tema que más pesó en ese paso.')}</span><select name="temaFallo">${opciones(Object.fromEntries(ts.map((id) => [id, nombreTema(tema(id))])), ts[0])}</select></label>` : ''}
         <label>Mi primer paso y por qué<input name="primerPaso"></label>
         <label>Qué aprendí / estrategia reutilizable<input name="notas"></label>
         <label class="check"><input type="checkbox" name="variacion"> Es una variación generada</label>
         <div class="fila"><button class="btn prim">Guardar intento</button><a class="btn" href="#/ia/problema/${S.temaId || ''}">Pedir guía a la IA</a></div>
-      </form></div>`
-    : `<div class="fila"><input id="ref-prob" placeholder="Referencia del problema (opcional)"><label>Límite (min)<input id="lim-prob" type="number" value="${lim}" min="1" style="width:5em"></label><button class="btn prim" data-act="empezarIntento">Empezar intento</button></div>`}
-    ${S.problemas.length ? `<h4>En esta sesión</h4><ul class="lista">${S.problemas.map((p) => `<li><span class="chip ${p.resultado === 'resuelto' ? 'verde' : p.resultado === 'parcial' ? 'naranja' : 'rojo'}">${p.resultado}</span> ${esc(p.ref || 'problema')} · ${p.minutos} min${p.tipoFallo ? ' · ' + TIPO_FALLO[p.tipoFallo] : ''}</li>`).join('')}</ul>` : ''}
-    <p><a href="#/ia/variaciones/${S.temaId || ''}">Generar variaciones de problemas</a></p>
-  </div>`;
+      </form></div>${lista}`;
 }
 
 function panelErrores() {
@@ -454,7 +505,24 @@ registrar({
     for (const l of lineas) if (!existentes.has(l)) { db.put('errores', { temaId: S.temaId, texto: l, tipo: S.modo === 'stem' ? 'comprension' : 'olvido', veces: 1, estado: 'activo', fecha: hoy(), origen: 'repaso' }); n++; }
     S.capt.errores += n; guardar(); toast(`${n} error(es) añadidos al documento de errores.`, { tipo: 'ok' }); rr();
   },
-  empezarIntento() { S.intento = { t: ahora(), ref: $('#ref-prob')?.value || '', lim: +($('#lim-prob')?.value) || db.config.intentoMin }; guardar(); rr(); },
+  empezarIntento(el) {
+    const inter = !!el.dataset.inter;
+    if (inter && (S.inter?.temas.length || 0) < 2) return toast('Marca al menos 2 temas para combinar.', { tipo: 'error' });
+    S.intento = { t: ahora(), ref: $('#ref-prob')?.value || (inter ? 'Intercalado (IA)' : ''), lim: +($('#lim-prob')?.value) || db.config.intentoMin, ...(inter ? { temas: [...S.inter.temas] } : {}) };
+    guardar(); rr();
+  },
+  sortearInter() {
+    const otros = temasIntercalables(S.temaId).filter((x) => x.id !== S.temaId).map((x) => x.id);
+    for (let i = otros.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [otros[i], otros[j]] = [otros[j], otros[i]]; }
+    S.inter = { temas: [...(S.temaId ? [S.temaId] : []), ...otros.slice(0, S.temaId ? 2 : 3)] }; guardar(); rr();
+  },
+  interTema(el) { const ts = S.inter.temas; S.inter.temas = el.checked ? [...ts, el.dataset.id] : ts.filter((x) => x !== el.dataset.id); guardar(); },
+  copiarIntercalado() {
+    if (S.inter.temas.length < 2) return toast('Marca al menos 2 temas para combinar.', { tipo: 'error' });
+    copiarConAviso(promptPorId('intercalado').gen({ temas: S.inter.temas }), 'Prompt copiado. Lee solo el enunciado e inténtalo antes de mirar la solución.');
+  },
+  recorridoHecho() { const r = R(); Object.assign(r, { caras: S.paginas, ms: transcurrido(), n: r.n + 1, avisado: false }); guardar(); toast('Recorrido hecho. Sigue leyendo.', { tipo: 'ok' }); rr(); },
+  recorridoLuego() { Object.assign(R(), { caras: S.paginas, ms: transcurrido(), avisado: false }); guardar(); rr(); },
   resolverDuda(el) {
     const d = db.get('dudas', el.dataset.id); const txt = (document.querySelector(`[data-resp="${el.dataset.id}"]`)?.value || '').trim();
     if (!txt) return toast('Escribe la respuesta con tus palabras antes de marcarla resuelta.', { tipo: 'error' });
@@ -498,16 +566,17 @@ registrarForm({
   },
   registrarProblema(o) {
     const min = Math.max(1, Math.round((ahora() - S.intento.t) / 60000));
-    const p = db.put('problemas', { temaId: S.temaId, fecha: hoy(), ref: o.ref, resultado: o.resultado, tipoFallo: o.resultado === 'resuelto' ? '' : o.tipoFallo, primerPaso: o.primerPaso, notas: o.notas, minutos: min, variacion: o.variacion });
-    if (o.resultado !== 'resuelto') db.put('errores', { temaId: S.temaId, texto: `Problema ${o.ref || ''}: ${o.notas || o.primerPaso || 'no salió'}`.trim(), tipo: o.tipoFallo || 'planteamiento', veces: 1, estado: 'activo', fecha: hoy(), origen: 'problema', problemaId: p.id });
-    S.problemas.push({ ref: o.ref, resultado: o.resultado, minutos: min, tipoFallo: p.tipoFallo }); S.capt.problemas++;
+    const ts = S.intento.temas || null; // intercalado: el intento cuenta en todos los temas combinados
+    const p = db.put('problemas', { temaId: S.temaId || ts?.[0], ...(ts ? { temas: ts } : {}), fecha: hoy(), ref: o.ref, resultado: o.resultado, tipoFallo: o.resultado === 'resuelto' ? '' : o.tipoFallo, primerPaso: o.primerPaso, notas: o.notas, minutos: min, variacion: o.variacion });
+    if (o.resultado !== 'resuelto') db.put('errores', { temaId: ts ? o.temaFallo || ts[0] : S.temaId, texto: `Problema ${o.ref || ''}: ${o.notas || o.primerPaso || 'no salió'}`.trim(), tipo: o.tipoFallo || 'planteamiento', veces: 1, estado: 'activo', fecha: hoy(), origen: 'problema', problemaId: p.id });
+    S.problemas.push({ ref: o.ref, resultado: o.resultado, minutos: min, tipoFallo: p.tipoFallo, temas: ts }); S.capt.problemas++;
     S.intento = null; guardar(); toast('Intento registrado.', { tipo: 'ok' }); rr();
   },
   cerrarSesion(o) {
     const t = tema(S.temaId);
     const reg = { fecha: hoy(), hora: new Date().toTimeString().slice(0, 5), tipo: S.tipo, temaId: S.temaId, minutos: minutosActivos() || 1, notas: o.notas || '' };
     if (S.tipo === 'nuevo') {
-      Object.assign(reg, { paginas: o.paginas || 0, comprension: o.pct, lam: o.lam || [], objetivo: S.objetivo?.paginas || null });
+      Object.assign(reg, { paginas: o.paginas || 0, comprension: o.pct, lam: o.lam || [], objetivo: S.objetivo?.paginas || null, recorridos: S.recorrido?.n || 0 });
       if (t) db.put('temas', { ...t, paginaActual: o.hasta || t.paginaActual || '', ...(o.terminado ? { primeraFecha: t.primeraFecha || hoy(), comprension: o.pct, fase: t.fase ?? 0 } : {}) });
     }
     if (S.tipo === 'repaso') {

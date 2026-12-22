@@ -98,6 +98,17 @@ export function estadoTema(t) {
   return { ses, nuevas, repasos, paginasHechas, primera, ultimaFecha, ultimoPct, nRep, intervalo, proximo, dias, estado, minutos };
 }
 
+// Temas que ya puedes combinar en un problema intercalado: los estudiados (o en curso) de la misma asignatura.
+// Sin tema de referencia, los de todas las asignaturas STEM.
+export function temasIntercalables(temaId) {
+  const ref = tema(temaId);
+  const ts = ref ? temasOrdenados(ref.asignaturaId) : temasOrdenados().filter((t) => tipoExamenTema(t) === 'stem');
+  return ts.filter((t) => t.id === temaId || estadoTema(t).estado !== 'pendiente');
+}
+
+// Problemas de un tema, incluidos los intercalados en los que participó.
+export const problemasDeTema = (id) => db.where('problemas', (p) => !id || p.temaId === id || (p.temas || []).includes(id));
+
 // Repetición espaciada adaptativa: tres ingredientes, la decisión final es del estudiante.
 export function candidatosRepaso(asigId) {
   const est = temasOrdenados(asigId).map((t) => ({ t, e: estadoTema(t) })).filter(({ e }) => e.primera);

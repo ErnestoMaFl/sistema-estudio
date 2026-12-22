@@ -7,10 +7,10 @@ App web estática (GitHub Pages) para aplicar el método de estudio activo descr
 | Parte del método | Dónde |
 |---|---|
 | Bloques 50+10 / 90+15, objetivo por bloque, descansos de recuperación | **Sesión** (temporizador por fases, avisos, pantalla siempre encendida) |
-| Técnica LAM: priming → lectura + autoexplicación → mapa → reconstrucción | **Sesión → Estudio nuevo** (contador de caras, ritmo min/cara, botón «me atasqué» de 5 min) |
+| Técnica LAM: priming → lectura + autoexplicación → mapa → reconstrucción | **Sesión → Estudio nuevo** (contador de caras, ritmo min/cara, mini pausa de recorrido cada X caras, botón «me atasqué» de 5 min) |
 | Ritmo 5-10 caras/h, 60 % de comprensión válido | Cierre de la sesión y **Analítica** |
 | Desarrollo: estructura → comprensión oral → redacción → datos | Fase por tema + apartados para puntuar el recuerdo en frío |
-| STEM: fracaso productivo, tiempo límite, 4 tipos de fallo, práctica intercalada, tutor IA | **Sesión → Problemas**, **Errores → Problemas STEM**, prompts |
+| STEM: fracaso productivo, tiempo límite, 4 tipos de fallo, práctica intercalada, tutor IA | **Sesión → Problemas** y **Repaso STEM** (problema intercalado: sorteo de temas estudiados + prompt para la IA), **Errores → Problemas STEM**, prompts |
 | Causa de la dificultad, lectura en dos pasos, tabla sinóptica, estructura mínima viable | Ficha del **Tema** («¿Por qué cuesta?») + prompts |
 | Brújula de la confusión (4 direcciones, 5 min, resolver al final) | **Dudas** + sesión «Resolver dudas» |
 | Repaso: recuerdo en frío adaptado al examen → tarjetas → corrección activa → registrar | **Sesión → Repaso** (por apartados, preguntas cortas, test o problemas) |

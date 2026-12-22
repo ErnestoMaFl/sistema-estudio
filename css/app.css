@@ -200,6 +200,9 @@ ol.items li.r-si { background: var(--verde-s); } ol.items li.r-parcial { backgro
 .flash { text-align: center; padding: 1rem; border: 1px dashed var(--borde); border-radius: var(--radio); }
 .flash .frente { font-size: 1.2rem; font-weight: 600; margin: .6rem 0; }
 .intento { background: var(--prim-s); border-radius: var(--radio); padding: .7rem; margin: .5rem 0; }
+.intercalado { border-top: 1px solid var(--borde); margin-top: .8rem; padding-top: .3rem; }
+#recorrido { border-left: 4px solid var(--naranja); margin-top: .6rem; }
+#recorrido p { margin: 0 0 .3rem; }
 
 /* IA */
 .ia { display: grid; grid-template-columns: 1fr; gap: 1rem; }
